@@ -1,0 +1,56 @@
+# Tests and builds on every push to main. A new version in Cargo.toml is also
+# published under Releases.
+name: Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # The Rust version in rust-toolchain.toml is installed by the runner's rustup.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Get the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nsis nasm libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev
+          rustup show
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build the installer
+        env:
+          ALEYO_REPO: ${{ github.repository }}
+        run: sh installer/build.sh
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aleyo-setup
+          path: dist/aleyo-setup.exe
+
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Version $version is already published."
+          else
+            gh release create "v$version" dist/aleyo-setup.exe --target "$GITHUB_SHA" --title "Aleyo $version" \
+              --notes "For 64-bit Windows 10 and 11. Download aleyo-setup.exe and open it."
+          fi

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Page Tint",
+  "version": "1.0",
+  "description": "Lays a warm tint over every page. A small sample for testing Aleyo.",
+  "permissions": ["storage"],
+  "icons": { "48": "icon.png" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["tint.js"] }]
+}

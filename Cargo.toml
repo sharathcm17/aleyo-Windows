@@ -1,0 +1,46 @@
+[package]
+name = "aleyo"
+version = "0.13.1"
+license = "GPL-3.0-or-later"
+edition = "2024"
+description = "Aleyo, a small web browser for Windows"
+
+[dependencies]
+# The download engine of Mister Download Manager, GPL-3.0-or-later. Pinned: see NOTICE.md.
+mdm-engine = { git = "https://github.com/anefzaoui/misterdownloadmanager", rev = "f8f341e45b93af20a95890f63752522cb464bbc3", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+http = "1"
+# Torrents. TCP peers only; no web interface.
+librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
+adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+arboard = { version = "3.7.0", default-features = false }
+base64 = "0.23.1"
+dirs = "7.0.0"
+getrandom = "0.4.4"
+muda = "0.22"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tao = "0.38.0"
+ureq = "3.6.0"
+url = "2.5.9"
+wry = "0.58.2"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+strip = true
+
+# Linux is only used to run and test the app during development.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = "3"
+
+[target."cfg(windows)".dependencies]
+rfd = "0.18.0"
+webview2-com = "0.39"
+windows-core = "0.62"

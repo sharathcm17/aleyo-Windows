@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: data:">
+<meta name="referrer" content="no-referrer">
+<title>Aleyo</title>
+<style>
+/* Every colour and size lives here. --accent comes from the chosen swatch. */
+:root {
+  --accent: #4cc9bd; --on-accent: #06211f;
+  --base: #08171c; --glow: 20%; --panel: rgb(255 255 255 / .055); --hover: rgb(255 255 255 / .09); --active: rgb(255 255 255 / .13);
+  --surface: #0f242b; --card: rgb(255 255 255 / .05); --line: rgb(255 255 255 / .1);
+  --ink: #e8f3f3; --dim: #98b1b5; --tint: var(--accent); --danger: #ff8f7d; --warn: #ffc46b; --private: #b3bcff;
+  --close: #c8402f; --on-close: #fff; --knob: #fff;
+  --bar: 52px; --marks: 32px; --rail: 232px; --edge: 6px; --shelf: 348px;
+  --r1: 8px; --r2: 12px; --r3: 18px; --pill: 99px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 20px; --s5: 32px;
+  --small: 11.5px; --text: 13px; --lead: 15px; --clock: 84px;
+  color-scheme: dark;
+}
+:root.light {
+  --base: #e2eeee; --glow: 30%; --panel: rgb(255 255 255 / .6); --hover: rgb(14 50 60 / .07); --active: rgb(255 255 255 / .92);
+  --surface: #f6fbfb; --card: rgb(255 255 255 / .8); --line: rgb(14 50 60 / .13);
+  --ink: #10292f; --dim: #4b666c; --tint: color-mix(in srgb, var(--accent) 45%, #0a2a30); --danger: #b23a2a; --warn: #8a5200; --private: #4a55b8;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { font: var(--text)/1.4 "Segoe UI Variable Text", "Segoe UI", "Noto Sans", sans-serif; color: var(--ink);
+  background: radial-gradient(90vw 70vh at 0 0, color-mix(in srgb, var(--accent) var(--glow), transparent), transparent 70%), var(--base);
+  -webkit-user-select: none; user-select: none; cursor: default; display: grid;
+  grid: "rail bar" auto "rail marks" auto "rail stage" 1fr / auto minmax(0, 1fr); padding: 0 var(--edge) var(--edge) 0; }
+body.top { grid: "bar" auto "rail" auto "marks" auto "stage" 1fr / minmax(0, 1fr); padding-left: var(--edge); }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; border-radius: var(--r1); padding: 0; transition: background .12s; }
+:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+small { color: var(--dim); font-size: var(--small); display: block; }
+.clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tool { width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
+.tool:hover { background: var(--hover); }
+.tool:disabled { opacity: .32; background: none; }
+.tool.busy svg { color: var(--tint); animation: breathe .8s ease-in-out infinite alternate; }
+.tool[aria-pressed=true] { color: var(--tint); background: var(--panel); }
+.x { width: 22px; height: 22px; display: grid; place-items: center; flex: none; border-radius: var(--pill); }
+.x svg { width: 10px; height: 10px; }
+.x:hover { background: var(--hover); }
+.badge { width: 18px; height: 18px; border-radius: 6px; flex: none; display: grid; place-items: center; overflow: hidden; font-size: 10px; font-weight: 700; color: #fff; text-transform: uppercase; }
+.badge img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Rail: tabs and panel buttons, down the side or across the top */
+#rail { grid-area: rail; width: var(--rail); display: flex; flex-direction: column; min-height: 0; padding: 0 var(--s2) var(--s1) var(--s3); }
+#brand { display: flex; align-items: center; gap: var(--s2); height: var(--bar); flex: none; font-weight: 650; font-size: var(--lead); letter-spacing: -.01em; }
+#brand > svg { width: 28px; height: 22px; stroke-width: 5.500; color: var(--tint); flex: none; }
+#brand circle { fill: currentColor; stroke: none; }
+#brand span { flex: 1; }
+#tabs { display: flex; flex-direction: column; gap: 3px; overflow: auto; scrollbar-width: none; }
+.tab { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 var(--s2) 0 10px; border-radius: var(--r2); color: var(--dim); flex: none; }
+.tab:hover { background: var(--hover); color: var(--ink); }
+.tab[aria-selected=true] { background: var(--active); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.tab .clip { flex: 1; }
+.tab .x { visibility: hidden; }
+.tab:hover .x, .tab[aria-selected=true] .x { visibility: visible; }
+.tab.private .clip { color: var(--private); }
+.mark .mini { opacity: .8; }
+.mini { width: 14px; height: 14px; flex: none; opacity: .75; }
+body.slim .mini { display: none; }
+body.top .tab.pinned { flex: none; width: 46px; justify-content: center; padding: 0; }
+body.top .tab.pinned :is(.clip, .mini) { display: none; }
+.tab.loading .badge { animation: breathe .8s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .35; transform: scale(.82); } }
+#add { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; margin-top: 3px; color: var(--dim); border-radius: var(--r2); flex: none; }
+#add:hover { background: var(--hover); color: var(--ink); }
+#add svg { width: 18px; }
+.tab.asleep { opacity: .6; }
+.tab.beside { background: var(--panel); color: var(--ink); }
+.group { display: flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 10px; margin-top: var(--s1); border-radius: var(--r2); color: var(--dim); font-size: var(--small); font-weight: 600; flex: none; }
+.group:hover { background: var(--hover); }
+.group i { width: 10px; height: 10px; border-radius: 4px; background: var(--mark); flex: none; }
+.group span { flex: 1; text-align: left; }
+.group input { flex: 1; width: 0; height: 22px; border: 0; border-radius: 6px; background: var(--surface); color: var(--ink); padding: 0 6px; -webkit-user-select: text; user-select: text; }
+.tab.grouped { margin-left: 14px; box-shadow: -8px 0 0 -6px var(--mark); }
+.tab.grouped[aria-selected=true] { box-shadow: -8px 0 0 -6px var(--mark), inset 0 0 0 1px var(--line); }
+body.slim .group { justify-content: center; padding: 0; height: 18px; }
+body.slim .group :is(span, b) { display: none; }
+body.slim .tab.grouped { margin-left: 0; box-shadow: inset 3px 0 0 -1px var(--mark); }
+body.top .group { margin: 0; height: 34px; max-width: 140px; }
+body.top .tab.grouped { margin: 0; box-shadow: inset 0 -3px 0 -1px var(--mark); }
+#grip { flex: 1; min-width: 24px; min-height: 12px; }
+#dock { display: flex; justify-content: space-between; padding: 3px; border-radius: var(--r2); background: var(--panel); flex: none; }
+#dock .tool { width: 36px; }
+body.slim #rail { width: 58px; padding: 0 var(--s2); }
+body.slim #brand { justify-content: center; }
+body.slim :is(#brand span, #slim, #add span, .tab .clip, .tab .x) { display: none; }
+body.slim :is(.tab, #add) { justify-content: center; padding: 0; }
+body.slim #dock { flex-direction: column; align-items: center; }
+body.top #rail { width: auto; flex-direction: row; align-items: center; height: 42px; padding: 0 0 var(--s1) 0; gap: var(--s1); }
+body.top :is(#brand, #add span) { display: none; }
+body.top #tabs { flex-direction: row; overflow: hidden; min-width: 0; }
+body.top .tab { flex: 0 1 200px; width: 200px; min-width: 40px; height: 34px; }
+body.top #add { margin: 0; height: 34px; }
+body.top #dock { background: none; padding: 0; }
+
+#bar { grid-area: bar; display: flex; align-items: center; gap: 2px; height: var(--bar); margin-right: calc(0px - var(--edge)); }
+#field { flex: 1 1 560px; max-width: 760px; min-width: 60px; margin: 0 auto; display: flex; align-items: center; height: 36px; padding: 0 var(--s1);
+  background: var(--panel); border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s, background .15s; }
+#field:hover { background: var(--hover); }
+#field:focus-within { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--tint), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+#shield { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 var(--s2); margin-right: var(--s1); border-radius: var(--pill); color: var(--tint); font-size: var(--small); font-weight: 600; flex: none; }
+#field:has(#shield[hidden]) { padding-left: var(--s4); }
+#shield:hover { background: var(--hover); }
+#shield.off { color: var(--dim); }
+#shield svg { width: 15px; }
+#shield:not(.off) svg { fill: color-mix(in srgb, currentColor 25%, transparent); }
+#safety { font-size: var(--small); font-weight: 600; margin-right: var(--s2); white-space: nowrap; color: var(--private); }
+#safety.warn { color: var(--warn); }
+#field:focus-within #safety { display: none; }
+#address { flex: 1; min-width: 0; width: 0; height: 100%; border: 0; background: none; outline: 0; padding: 0; -webkit-user-select: text; user-select: text; }
+#address::placeholder { color: var(--dim); }
+#zoom { font-size: var(--small); padding: 3px 10px; border-radius: var(--pill); background: var(--hover); }
+#field .tool { width: 28px; height: 28px; border-radius: var(--pill); }
+#field .tool svg { width: 15px; }
+#bookmark[aria-pressed=true] svg { fill: currentColor; }
+#exts { display: flex; margin: 0 var(--s2); }
+#exts .badge { width: 20px; height: 20px; }
+.win { width: 46px; height: var(--bar); display: grid; place-items: center; border-radius: 0; flex: none; }
+.win:hover { background: var(--hover); }
+#quit:hover { background: var(--close); color: var(--on-close); }
+.win svg { width: 11px; height: 11px; stroke-width: 1.2; }
+
+#marks { grid-area: marks; display: flex; align-items: center; gap: 2px; height: var(--marks); padding-bottom: var(--s1); overflow: hidden; }
+.mark { display: flex; align-items: center; gap: 7px; max-width: 170px; height: 26px; padding: 0 10px; font-size: var(--small); flex: none; border-radius: var(--pill); }
+.mark:hover { background: var(--hover); }
+.mark .badge { width: 15px; height: 15px; border-radius: 5px; font-size: 9px; }
+
+#stage { grid-area: stage; min-height: 0; display: flex; position: relative; border-radius: var(--r2); overflow: hidden; background: var(--panel); }
+#drop { position: absolute; z-index: 5; inset: 0 0 auto; background: var(--surface); padding: var(--s2); border-bottom: 1px solid var(--line); }
+.hit { display: flex; align-items: center; gap: var(--s3); width: 100%; height: 38px; padding: 0 var(--s3); text-align: left; }
+.hit:hover, .hit[aria-selected=true] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.hit span:last-child { color: var(--dim); flex: 1; }
+
+#finder { position: absolute; z-index: 4; inset: 0 0 auto; display: flex; align-items: center; gap: var(--s1); height: 44px; padding: 0 var(--s3); background: var(--surface); border-bottom: 1px solid var(--line); }
+#finder input { flex: 1; max-width: 360px; min-width: 60px; height: 30px; border: 0; border-radius: var(--pill); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); padding: 0 var(--s3); -webkit-user-select: text; user-select: text; }
+#finder span { min-width: 70px; color: var(--dim); padding: 0 var(--s2); }
+#scene { position: absolute; inset: 0; background-size: cover; background-position: center; }
+#scene svg { width: 100%; height: 100%; stroke: none; }
+#stage.pictured #scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / .18), rgb(0 0 0 / .42)); }
+#stage[data-ink=pale] #start > div > :is(#clock, #hello) { color: #f3f6ff; }
+#stage[data-ink=pale] #clock { text-shadow: 0 2px 24px rgb(0 0 0 / .35); }
+#stage[data-ink=pale] #hello { text-shadow: 0 1px 8px rgb(0 0 0 / .5); }
+#start { position: relative; flex: 1; min-width: 0; overflow: auto; display: grid; padding: var(--s5); }
+#start > div { width: 100%; max-width: 820px; margin: auto; }
+#clock { font: 250 var(--clock)/1 "Segoe UI Variable Display", "Segoe UI", "Noto Sans", sans-serif; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+#clock small { display: inline; margin-left: .35em; font-size: .28em; font-weight: 400; letter-spacing: 0; color: inherit; }
+#hello { font-size: var(--lead); font-weight: 400; color: var(--ink); opacity: .85; margin: var(--s2) 0 var(--s5); max-width: 60ch; }
+#sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s3); }
+.site { display: grid; gap: var(--s4); padding: var(--s3); text-align: left; background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: var(--r3); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; transition: transform .15s, box-shadow .15s; }
+.site:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px var(--tint); }
+.site .badge { width: 32px; height: 32px; border-radius: 10px; font-size: 15px; }
+.site > span:last-child { min-width: 0; }
+
+#shelf { position: relative; width: var(--shelf); margin-left: auto; background: var(--surface); display: flex; flex-direction: column; min-height: 0; flex: none; }
+#shelf header { display: flex; align-items: center; gap: var(--s2); height: 52px; padding: 0 var(--s3) 0 var(--s4); flex: none; }
+#shelf h2 { flex: 1; font-size: 17px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+#shelf header .x { width: 30px; height: 30px; }
+#list { overflow: auto; flex: 1; padding: 0 var(--s3) var(--s4); }
+.load { padding: var(--s3); border-radius: var(--r2); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: var(--s2); }
+.load .track { height: 4px; border-radius: var(--pill); background: var(--line); margin: var(--s2) 0; overflow: hidden; }
+.load .track i { display: block; height: 100%; background: var(--tint); border-radius: var(--pill); }
+.load .track.unknown i { width: 30%; animation: breathe .8s ease-in-out infinite alternate; transform: none; }
+.load .btns, .edit .btns { margin: var(--s2) 0 0; }
+.load .btn, .edit .btn { height: 28px; padding: 0 var(--s3); font-size: var(--small); }
+.edit { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--r2); background: var(--card); box-shadow: inset 0 0 0 1.5px var(--tint); margin: var(--s1) 0; }
+.edit label { display: grid; gap: 3px; font-size: var(--small); color: var(--dim); }
+.edit input, #newprofile { height: 32px; border: 0; border-radius: var(--r1); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: var(--text); padding: 0 var(--s2); min-width: 0; -webkit-user-select: text; user-select: text; }
+details > summary { list-style: none; display: flex; align-items: center; gap: var(--s2); height: 34px; padding: 0 var(--s2); border-radius: var(--r1); font-weight: 600; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:hover { background: var(--hover); }
+details > summary::before { content: "›"; width: 10px; color: var(--dim); transition: transform .12s; }
+details[open] > summary::before { transform: rotate(90deg); }
+details > summary small { margin-left: auto; font-weight: 400; }
+.pick { max-height: 260px; overflow: auto; margin: var(--s2) 0; border-radius: var(--r1); background: var(--panel); padding: var(--s1) 0; }
+.pick label { display: flex; align-items: center; gap: var(--s2); padding: 4px var(--s2); }
+.pick label span { flex: 1; min-width: 0; }
+.pick input { accent-color: var(--accent); flex: none; }
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); padding: var(--s1) var(--s2) var(--s2); }
+.scenes button { display: grid; gap: 4px; padding: 0; font-size: var(--small); color: var(--dim); }
+.scenes i { display: block; height: 58px; border-radius: var(--r1); overflow: hidden; background: var(--panel) center / cover; box-shadow: inset 0 0 0 1px var(--line); }
+.scenes svg { width: 100%; height: 100%; stroke: none; }
+.scenes [aria-pressed=true] { color: var(--ink); font-weight: 600; }
+.scenes [aria-pressed=true] i { outline: 2px solid var(--tint); outline-offset: 2px; }
+#newrow { display: flex; align-items: center; gap: 2px; flex: none; }
+#newrow #add { flex: 1; }
+body.slim #newrow, body.top #newrow { flex-direction: column; }
+body.top #newrow { flex-direction: row; }
+body.private-window [data-panel=extensions] { display: none; }
+:root.private-window { --on-accent: #14163a; --base: #0f1024; --surface: #181a33; }
+body.private-window #brand > svg { color: var(--accent); }
+#count { font: 250 64px/1 "Segoe UI Variable Display", "Segoe UI", "Noto Sans", sans-serif; letter-spacing: -.04em; padding: var(--s2) var(--s2) 0; }
+#list h3 { font-size: var(--small); font-weight: 600; color: var(--dim); margin: var(--s4) var(--s2) var(--s1); }
+#find { margin: 0 var(--s4) var(--s1); height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--pill); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); -webkit-user-select: text; user-select: text; }
+.row { display: flex; align-items: center; border-radius: var(--r2); padding-right: var(--s2); }
+.row:hover { background: var(--hover); }
+.row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); padding: var(--s2); text-align: left; }
+.row > button:first-child > span:last-child { min-width: 0; flex: 1; }
+.empty { color: var(--dim); padding: var(--s3) var(--s2); }
+.set { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-height: 48px; padding: 0 var(--s2); }
+.seg { display: flex; padding: 3px; border-radius: var(--pill); background: var(--panel); }
+.seg button { padding: 4px 12px; border-radius: var(--pill); font-size: var(--small); color: var(--dim); }
+.seg [aria-pressed=true] { background: var(--active); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.set select { height: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r1); padding: 0 var(--s2); }
+.swatch { width: 24px; height: 24px; border-radius: var(--pill); margin-left: var(--s3); }
+.swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.switch { appearance: none; -webkit-appearance: none; width: 38px; height: 22px; border-radius: var(--pill); background: var(--line); margin: 0; position: relative; flex: none; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: var(--pill); background: var(--knob); box-shadow: 0 1px 3px rgb(0 0 0 / .4); transition: left .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { left: 19px; }
+.btn { height: 34px; padding: 0 var(--s4); border-radius: var(--pill); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.btn:hover { background: var(--hover); }
+.btn.main { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.btn.bad { color: var(--danger); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0; }
+.ext { padding: var(--s3); border-radius: var(--r2); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: var(--s2); }
+.ext > div:first-child { display: flex; align-items: center; gap: var(--s3); }
+.ext > div:first-child > span:nth-child(2) { flex: 1; min-width: 0; }
+.ext .badge { width: 30px; height: 30px; border-radius: 9px; }
+.ext p { margin: var(--s2) 0 0; color: var(--dim); }
+.ext ul { margin: var(--s2) 0; padding-left: 18px; }
+.ext .btns { margin: var(--s3) 0 0; }
+.ext .btns .btn { height: 28px; padding: 0 var(--s3); font-size: var(--small); }
+.ext.ask { box-shadow: inset 0 0 0 1.5px var(--tint); }
+#toast { margin: var(--s3); background: var(--ink); color: var(--surface); padding: var(--s3) var(--s4); border-radius: var(--r2); }
+#dl { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3); overflow: hidden; border-radius: var(--r2); background: var(--card); font-variant-numeric: tabular-nums; }
+#dl[hidden] { display: none; }
+#dl svg { width: 17px; height: 17px; color: var(--tint); }
+#dl.going svg { animation: drop 1s ease-in-out infinite; }
+#dl i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--tint); transition: width .3s; }
+@keyframes drop { 0% { transform: translateY(-2px); } 50% { transform: translateY(2px); } 100% { transform: translateY(-2px); } }
+.edge { position: fixed; }
+@media (max-width: 620px) {
+  :root { --shelf: 100%; }
+  #forward { display: none; }
+  #safety.warn { font-size: 0; }
+  #safety.warn::before { content: "!"; font-size: var(--text); }
+  .win { width: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<nav id="rail" aria-label="Tabs and panels">
+  <div id="brand"><svg viewBox="8 12 52 40" aria-hidden="true"><path d="M36 33A12 12 0 1 1 24 21C31 21 36 26 36 33V21M36 33C36 41 38 46 43.500 46C49 46 51 40 55 37"/><circle cx="50" cy="20" r="4.500"/></svg><span>Aleyo</span><button class="tool" id="slim" aria-label="Shrink the rail" title="Shrink the rail"><svg viewBox="0 0 17 17"><path d="M9 4.500l-4 4 4 4M13 4.500l-4 4 4 4"/></svg></button></div>
+  <div id="tabs" role="tablist" aria-label="Open tabs"></div>
+  <div id="newrow">
+    <button id="add" aria-label="New tab" title="New tab (Ctrl+T)"><svg viewBox="0 0 17 17"><path d="M8.500 3.500v10M3.500 8.500h10"/></svg><span>New tab</span></button>
+    <button class="tool" id="incognito" aria-label="New private window" title="New private window (Ctrl+Shift+N)"><svg viewBox="0 0 17 17"><path d="M13.500 10.200A5.800 5.800 0 1 1 7 2.600a4.600 4.600 0 0 0 6.500 7.600z"/><path d="M12 2.500v3M10.500 4h3"/></svg></button>
+  </div>
+  <div id="grip"></div>
+  <div id="dock">
+    <button class="tool" data-panel="bookmarks" aria-label="Bookmarks" title="Bookmarks (Ctrl+Shift+O)"><svg viewBox="0 0 17 17"><path d="M4.500 2.500h8v12l-4-3-4 3z"/></svg></button>
+    <button class="tool" data-panel="history" aria-label="History" title="History (Ctrl+H)"><svg viewBox="0 0 17 17"><path d="M8.500 2.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12zM8.500 5v3.500l2.500 1.500"/></svg></button>
+    <button class="tool" data-panel="downloads" aria-label="Downloads" title="Downloads (Ctrl+J)"><svg viewBox="0 0 17 17"><path d="M8.500 2.500v8M5 7.500l3.500 3.500L12 7.500M3 14h11"/></svg></button>
+    <button class="tool" data-panel="extensions" aria-label="Extensions" title="Extensions (Ctrl+Shift+X)"><svg viewBox="0 0 17 17"><path d="M8.500 2l5.500 3.200v6.600L8.500 15 3 11.800V5.200zM3 5.200l5.500 3.300L14 5.200M8.500 8.500V15"/></svg></button>
+    <button class="tool" data-panel="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 17 17"><path d="M2.500 5h6M12.500 5h2M2.500 12h2M8.500 12h6M10.500 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM6.500 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg></button>
+  </div>
+</nav>
+<div id="bar">
+  <button class="tool" id="back" aria-label="Back" title="Back (Alt+Left)"><svg viewBox="0 0 17 17"><path d="M10 4L5.500 8.500 10 13"/></svg></button>
+  <button class="tool" id="forward" aria-label="Forward" title="Forward (Alt+Right)"><svg viewBox="0 0 17 17"><path d="M7 4l4.500 4.500L7 13"/></svg></button>
+  <button class="tool" id="reload" aria-label="Reload" title="Reload (Ctrl+R)"><svg viewBox="0 0 17 17"><path d="M3.500 7a5.500 5.500 0 1 1-.3 3.500M3.500 3v4h4"/></svg></button>
+  <form id="field">
+    <button type="button" id="shield" aria-label="Ad blocking" title="Ad blocking"><svg viewBox="0 0 17 17"><path d="M8.500 2l5 2v4c0 3.500-2.200 5.700-5 7-2.800-1.300-5-3.500-5-7V4z"/></svg><span id="stopped"></span></button>
+    <span id="safety"></span>
+    <input id="address" aria-label="Web address or search" placeholder="Where to? Type an address or a few words" autocomplete="off" spellcheck="false" aria-controls="drop">
+    <button type="button" id="zoom" title="Back to 100%" hidden></button>
+    <button class="tool" type="button" id="bookmark" aria-label="Bookmark this page" title="Bookmark this page (Ctrl+D)"><svg viewBox="0 0 17 17"><path d="M4.500 2.500h8v12l-4-3-4 3z"/></svg></button>
+  </form>
+  <button type="button" id="dl" hidden><svg viewBox="0 0 17 17"><path d="M8.500 2.500v8M5 7.500l3.500 3.500L12 7.500M3 14h11"/></svg><span></span><i></i></button>
+  <div id="exts"></div>
+  <button class="win" id="minimize" aria-label="Minimise"><svg viewBox="0 0 12 12"><path d="M1.500 6h9"/></svg></button>
+  <button class="win" id="maximize" aria-label="Maximise"><svg viewBox="0 0 12 12"><path d="M2 2h8v8H2z"/></svg></button>
+  <button class="win" id="quit" aria-label="Close window"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+</div>
+<div id="marks"></div>
+<div id="stage">
+  <div id="drop" role="listbox" hidden></div>
+  <form id="finder" hidden>
+    <input id="needle" aria-label="Find on this page" placeholder="Find on this page" autocomplete="off" spellcheck="false">
+    <span id="found" role="status"></span>
+    <button type="button" class="tool" id="findprev" aria-label="Previous match" title="Previous (Shift+Enter)"><svg viewBox="0 0 17 17"><path d="M4 10.500L8.500 6l4.500 4.500"/></svg></button>
+    <button type="button" class="tool" id="findnext" aria-label="Next match" title="Next (Enter)"><svg viewBox="0 0 17 17"><path d="M4 6.500L8.500 11 13 6.500"/></svg></button>
+    <button type="button" class="tool" id="findclose" aria-label="Close find" title="Close (Esc)"><svg viewBox="0 0 17 17"><path d="M4.500 4.500l8 8M12.500 4.500l-8 8"/></svg></button>
+  </form>
+  <div id="scene"></div>
+  <main id="start"><div><div id="clock"></div><h1 id="hello"></h1><div id="sites"></div></div></main>
+  <aside id="shelf" aria-label="Side panel" hidden>
+    <header></header>
+    <input id="find" aria-label="Search history" placeholder="Search your history">
+    <div id="list"></div>
+    <div id="toast" role="status" hidden></div>
+  </aside>
+</div>
+<script>
+window.ALEYO_UI = true;
+const $ = (id) => document.getElementById(id);
+const send = (cmd, args = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...args }));
+const PANELS = { bookmarks: "Bookmarks", history: "History", downloads: "Downloads", extensions: "Extensions", settings: "Settings", shield: "Ad blocking" };
+const CROSS = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+const ACCENTS = { teal: "#4cc9bd", leaf: "#8fd460", tide: "#5cc8ea", ember: "#ff9d63", orchid: "#dd9af2", sand: "#e6c76f" };
+let state = null, panel = null, popup = null, hits = [], picked = -1, shownTab = null, shownUrl = "", drag = null;
+
+// Page titles and addresses are untrusted: they only ever go in as text.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in n ? (n[k] = v) : n.setAttribute(k, v);
+  n.append(...kids);
+  return n;
+}
+const host = (url) => { try { return new URL(url).host.replace(/^www\./, "") || url; } catch { return url; } };
+const named = (p) => p.title || host(p.url) || "Start";
+function cross(label, onclick) {
+  const b = el("button", { className: "x", title: label, "aria-label": label, onclick });
+  b.innerHTML = CROSS;
+  return b;
+}
+const mini = (d) => { const s = el("span"); s.innerHTML = `<svg class="mini" viewBox="0 0 17 17"><path d="${d}"/></svg>`; return s.firstChild; };
+const PIN = "M6 2.500h5M7 2.500v5l-2.500 2.500h8L10 7.500v-5M8.500 10v5";
+const MUTED = "M3 6.500h2.500L9 3.500v10l-3.500-3H3zM11.500 6.500l3.500 4M15 6.500l-3.500 4";
+const noIcon = new Set();
+const MARKS = ["#7cc552", "#4fb3d9", "#f08a4b", "#c584e0", "#d9b84a", "#e5675c"];
+function badge(p, fetchIcon = true) {
+  const h = host(p.url);
+  let hue = 0;
+  for (const c of h) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const b = el("span", { className: "badge", "aria-hidden": "true" }, (h[0] || "A"));
+  const back = p.url ? `linear-gradient(140deg, hsl(${hue} 50% 46%), hsl(${hue + 35} 55% 34%))` : "color-mix(in srgb, var(--accent) 55%, #000)";
+  b.style.background = back;
+  const src = p.icon || (fetchIcon && p.url.startsWith("https:") ? new URL("/favicon.ico", p.url).href : "");
+  if (src && !noIcon.has(src)) {
+    const letter = b.textContent;
+    b.style.background = "none";
+    b.replaceChildren(el("img", { alt: "", src, onerror() { noIcon.add(src); b.textContent = letter; b.style.background = back; } }));
+  }
+  return b;
+}
+const two = (p, below) => el("span", {}, el("span", { className: "clip", style: "display:block" }, named(p)), el("small", { className: "clip" }, below));
+
+// Home page scenes, drawn here from scratch. Each has a day and an evening look.
+const SCENES = { wander: "Wander", lake: "Still lake", dunes: "Dunes", night: "Night sky", plain: "Plain" };
+function dice(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+// A smooth skyline from left to right: a few waves added together.
+function ridge(seed, base, height, rough, closeAt = 1000) {
+  const r = dice(seed), waves = [1, 2.3, 4.1, 8.7].map((f, i) => [f * (0.8 + r() * 0.5), r() * 6.3, 1 / (1 + i * rough)]);
+  const points = [];
+  for (let x = -20; x <= 1620; x += 20) points.push([x, base - height * waves.reduce((y, [f, p, a]) => y + a * Math.sin((x / 1600) * 6.3 * f * 0.5 + p), 0) / 1.7]);
+  return "M" + points.map(([x, y]) => x + " " + y.toFixed(1)).join("L") + `L1620 ${closeAt}L-20 ${closeAt}Z`;
+}
+function scene(name, dark) {
+  const id = "s" + name + (dark ? "d" : "l"), fill = (n) => `url(#${id}${n})`;
+  const fade = (n, stops) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="0" y2="1">${stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</linearGradient>`;
+  const glow = (n, c, a) => `<radialGradient id="${id}${n}"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset=".5" stop-color="${c}" stop-opacity="${a * 0.3}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  const sky = '<rect width="1600" height="1000" fill="' + fill("sky") + '"/>';
+  const stars = (count, seed, low) => { const r = dice(seed); return Array.from({ length: count }, () => `<circle cx="${(r() * 1600).toFixed(0)}" cy="${(r() * low).toFixed(0)}" r="${(0.5 + r() * r() * 1.6).toFixed(1)}" fill="#fff" opacity="${(0.25 + r() * 0.65).toFixed(2)}"/>`).join(""); };
+  let defs = "", art = "";
+  // Long swells, hills by day and waves at dusk, with one road winding over them to the sun.
+  if (name === "wander") {
+    const bands = dark
+      ? [["#2d6670", "#1b4650"], ["#1f5560", "#133a44"], ["#164650", "#0d2c35"], ["#103741", "#08212a"], ["#0b2932", "#05161d"]]
+      : [["#b5dcd6", "#93c9c4"], ["#8cc7c3", "#66b0ae"], ["#5fadab", "#3f9092"], ["#3a8c8f", "#256f74"], ["#23696f", "#154c53"]];
+    const swells = [[640, 20, 620, 2.2], [690, 28, 760, 4.1], [748, 34, 900, 0.6], [822, 42, 1080, 3.3], [912, 46, 1300, 5.3]];
+    const land = swells.map(([y, a, long, shift], i) => {
+      const points = [];
+      for (let x = -20; x <= 1620; x += 20) points.push(x + " " + (y + a * Math.sin((x / long) * 6.28 + shift) + a * 0.35 * Math.sin((x / long) * 14.5 + shift * 2)).toFixed(1));
+      return `<path d="M${points.join("L")}L1620 1010L-20 1010Z" fill="${fill("b" + i)}"/>`;
+    }).join("");
+    // The road: bends and width both grow as it comes closer.
+    const left = [], right = [];
+    for (let i = 0; i <= 90; i++) {
+      const t = i / 90, y = 660 + 360 * t ** 1.7, x = 1150 + (16 + 190 * t) * Math.sin(t * 13.2) - 60 * t, half = 1.5 + 78 * t ** 2.1;
+      left.push((x - half).toFixed(1) + " " + y.toFixed(1));
+      right.unshift((x + half).toFixed(1) + " " + y.toFixed(1));
+    }
+    const road = `<path d="M${left.concat(right).join("L")}Z" fill="${fill("road")}"/>`;
+    defs = fade("sky", dark ? [[0, "#071a22"], [0.36, "#123a45"], [0.55, "#4a5a5c"], [0.66, "#d98a55"]] : [[0, "#cfeaea"], [0.35, "#eaf5ef"], [0.55, "#fdeed6"], [0.66, "#ffd3a6"]])
+      + glow("sun", dark ? "#ffb070" : "#fff0cc", dark ? 0.55 : 0.95) + bands.map((b, i) => fade("b" + i, [[0, b[0]], [0.5, b[1]], [1, b[1]]])).join("")
+      + `<linearGradient id="${id}road" gradientUnits="userSpaceOnUse" x1="0" y1="620" x2="0" y2="1000">${(dark ? [[0, "#ffc48c"], [0.45, "#f2994a"], [1, "#a85a2c"]] : [[0, "#fffaf0"], [0.5, "#fdeccb"], [1, "#f9d7a2"]]).map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+    art = sky + (dark ? stars(90, 41, 430) : "") + `<circle cx="1150" cy="610" r="360" fill="${fill("sun")}"/><circle cx="1150" cy="606" r="52" fill="${dark ? "#ffd9a8" : "#fffdf4"}"/>` + land + road;
+  }
+  if (name === "lake") {
+    const tones = dark ? ["#3b4a66", "#2b3854", "#1c2740"] : ["#b9c4da", "#93a5c4", "#6b82a8"];
+    defs = fade("sky", dark ? [[0, "#141b33"], [0.4, "#3d4468"], [0.64, "#b0788a"]] : [[0, "#d6e4f2"], [0.4, "#f3e9ee"], [0.64, "#fbd9c4"]]) + fade("water", dark ? [[0, "#7a6480"], [0.35, "#2e3858"], [1, "#10172b"]] : [[0, "#f2dccf"], [0.35, "#c5d3e4"], [1, "#8ea6c6"]]);
+    const hills = tones.map((c, i) => `<path d="${ridge(211 + i * 59, 560 + i * 36, 110 - i * 34, 0.55, 640)}" fill="${c}"/>`).join(""), r = dice(5);
+    art = sky + (dark ? stars(70, 3, 360) : "") + `<circle cx="430" cy="470" r="34" fill="${dark ? "#ffe7d0" : "#fffdf6"}"/>` + hills + `<rect y="640" width="1600" height="360" fill="${fill("water")}"/>`
+      + `<g transform="translate(0 1280) scale(1 -1)" opacity=".3">${hills}</g>`
+      + Array.from({ length: 34 }, (_, i) => { const y = 655 + i * 10 + r() * 6, w = 40 + r() * 180 + i * 4; return `<rect x="${(r() * 1600 - w / 2).toFixed(0)}" y="${y.toFixed(0)}" width="${w.toFixed(0)}" height="${(1 + i * 0.06).toFixed(1)}" rx="2" fill="#fff" opacity="${(0.08 + r() * 0.2).toFixed(2)}"/>`; }).join("");
+  }
+  if (name === "dunes") {
+    const tones = dark ? [["#6b4a4f", "#4a343f"], ["#553b45", "#362833"], ["#3d2c38", "#241b27"], ["#291e2a", "#150f18"]] : [["#f2d3ad", "#e6b98c"], ["#ecc298", "#d99f70"], ["#e0ab7c", "#c4855a"], ["#cf9264", "#a96a45"]];
+    defs = fade("sky", dark ? [[0, "#1d1a33"], [0.45, "#5a3f5c"], [0.7, "#c07a62"]] : [[0, "#cfe3e8"], [0.45, "#f4ecdc"], [0.7, "#fde2bd"]]) + tones.map((t, i) => fade("d" + i, [[0, t[0]], [1, t[1]]])).join("");
+    art = sky + (dark ? stars(50, 23, 330) : "") + `<circle cx="1060" cy="400" r="58" fill="${dark ? "#f8cfa4" : "#fff6e2"}" opacity=".9"/>`
+      + tones.map((_, i) => `<path d="${ridge(503 + i * 71, 640 + i * 88, 74 + i * 10, 3.2)}" fill="${fill("d" + i)}"/>`).join("");
+  }
+  if (name === "night") {
+    defs = fade("sky", [[0, "#070b1c"], [0.55, "#14234a"], [0.85, "#2f4f6f"]]) + glow("moon", "#cfe0ff", 0.35) + fade("veil", [[0, "#7fe0c0", 0], [0.5, "#7fe0c0", 0.28], [1, "#8fa8ff", 0]]);
+    art = sky + stars(260, 77, 760) + [0, 1, 2].map((i) => `<path d="M-50 ${330 + i * 60}C300 ${180 + i * 70} 620 ${460 + i * 30} 980 ${270 + i * 50}S1500 ${180 + i * 60} 1660 ${300 + i * 40}V${430 + i * 60}C1450 ${330 + i * 60} 1240 ${470 + i * 40} 960 ${420 + i * 50}S320 ${330 + i * 70} -50 ${490 + i * 60}Z" fill="${fill("veil")}" opacity="${0.75 - i * 0.2}"/>`).join("")
+      + `<circle cx="1290" cy="200" r="190" fill="${fill("moon")}"/><circle cx="1290" cy="200" r="44" fill="#eef3ff"/><circle cx="1278" cy="190" r="8" fill="#d5def2"/><circle cx="1304" cy="212" r="11" fill="#d9e2f5"/>`
+      + ["#1a2c4c", "#12203a", "#0a1326"].map((c, i) => `<path d="${ridge(909 + i * 43, 730 + i * 80, 70, 0.5)}" fill="${c}"/>`).join("");
+  }
+  return `<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>${defs}</defs>${art}</svg>`;
+}
+let picture = "", shownScene = "";
+function setPicture(url) { picture = url; shownScene = ""; if (state) drawScene(); }
+function drawScene() {
+  const dark = !document.documentElement.classList.contains("light"), t = state.tabs.find((t) => t.id === state.active);
+  const want = t.private ? "plain" : state.settings.background === "picture" && !picture ? "wander" : state.settings.background;
+  const key = want + dark;
+  if (key === shownScene) return;
+  shownScene = key;
+  const box = $("scene"), own = want === "picture";
+  box.style.backgroundImage = own ? `url("${picture}")` : "";
+  box.innerHTML = own || !(want in SCENES) || want === "plain" ? "" : scene(want, dark);
+  $("stage").dataset.ink = own || want === "night" ? "pale" : "";
+  $("stage").classList.toggle("pictured", own);
+}
+function render(next) {
+  state = next;
+  const t = state.tabs.find((t) => t.id === state.active);
+  for (const e of [document.documentElement, document.body]) e.classList.toggle("private-window", state.private_window);
+  const dark = state.private_window || state.settings.theme === "dark" || (state.settings.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("light", !dark);
+  document.documentElement.style.setProperty("--accent", state.private_window ? "#a9b2ff" : ACCENTS[state.settings.accent] || ACCENTS.teal);
+  drawScene();
+
+  if (!document.querySelector(".group input")) drawTabs();
+  $("back").disabled = !t.back;
+  $("forward").disabled = !t.forward;
+  $("reload").disabled = !t.url;
+  $("bookmark").disabled = !t.url || state.private_window;
+  $("bookmark").setAttribute("aria-pressed", String(state.bookmarks.some((b) => b.url === t.url)));
+  $("shield").hidden = !t.url.startsWith("http");
+  $("shield").classList.toggle("off", !state.settings.block_ads || state.paused);
+  showBlocked(t.blocked);
+  const plain = t.url.startsWith("http:");
+  $("safety").className = plain ? "warn" : "";
+  $("safety").textContent = plain ? "Unencrypted" : t.private ? "Private" : "";
+  $("safety").hidden = !$("safety").textContent;
+  $("zoom").hidden = t.zoom === 1;
+  $("zoom").textContent = Math.round(t.zoom * 100) + "%";
+  // Always show the real address, unless the user is in the middle of typing one.
+  const typing = document.activeElement === $("address") && document.hasFocus() && $("address").value !== shownUrl;
+  if (!typing || shownTab !== t.id) { $("address").value = t.url; closeDrop(); }
+  if (shownTab !== null && shownTab !== t.id) closeFind(false);
+  shownTab = t.id;
+  shownUrl = t.url;
+
+  $("marks").hidden = !state.settings.bookmark_bar || !state.bookmarks.length;
+  const folders = [...new Set(state.bookmarks.map((b) => b.folder).filter(Boolean))];
+  $("marks").replaceChildren(
+    ...state.bookmarks.filter((b) => !b.folder).map((b) => el("button", { className: "mark", title: b.url,
+      onclick: () => send("go", { text: b.url }), onauxclick: () => send("new_tab", { url: b.url }) }, badge(b), el("span", { className: "clip" }, named(b)))),
+    ...folders.map((f) => el("button", { className: "mark", title: "Open folder " + f, onclick: () => { openFolder = f; panel === "bookmarks" ? drawPanel() : togglePanel("bookmarks"); } },
+      mini("M2.500 4h4l1.500 2h6.500v7.500h-12z"), el("span", { className: "clip" }, f))));
+  $("start").hidden = $("scene").hidden = !!t.url;
+  tick();
+  document.querySelector("#brand span").textContent = state.private_window ? "Private" : state.profile || "Aleyo";
+  $("hello").textContent = t.private
+    ? (state.private_window ? "Private window. Closing it forgets its history, cookies and logins. Files you download stay." : "Private tab. Aleyo keeps no history here and will not reopen it later.") + " Sites, your employer and your internet provider can still see your visits."
+    : state.top.length ? "Pick up where you left off." : "Places you visit often will gather here.";
+  $("sites").replaceChildren(...(t.private ? [] : state.top).map((s) => el("button", { className: "site", onclick: () => send("go", { text: s.url }) }, badge(s), two(s, host(s.url)))));
+  $("maximize").setAttribute("aria-label", state.maximized ? "Restore" : "Maximise");
+  const live = state.extensions.filter((x) => x.enabled && x.popup);
+  $("exts").replaceChildren(...live.slice(0, innerWidth < 820 ? 2 : 6).map((x) => el("button", { className: "tool", title: x.name, "aria-label": x.name,
+    "aria-pressed": String(panel === "popup" && popup === x.id), "data-ext": x.id, onclick: () => openPopup(x.id) }, extIcon(x))));
+  if (!state.private_window && state.pending && panel !== "extensions") togglePanel("extensions");
+  else if (panel && panel !== "history" && panel !== "popup" && !(editing && panel === "bookmarks" && $("list").querySelector(".edit")) && document.activeElement?.id !== "newprofile") drawPanel();
+  showDownloads(state.downloads);
+  layout();
+}
+function showBlocked(n) {
+  state.tabs.find((t) => t.id === state.active).blocked = n;
+  const on = state.settings.block_ads && !state.paused;
+  $("stopped").textContent = !on ? "Off" : n ? n : "";
+  $("shield").title = on ? `${n} ads and trackers blocked on this page` : "Ad blocking is off here";
+  if (panel === "shield" && $("count")) $("count").textContent = n;
+}
+function drawShield() {
+  const t = state.tabs.find((t) => t.id === state.active), on = state.settings.block_ads;
+  const toggle = (label, checked, onchange, disabled = false) => el("label", { className: "set" }, label, el("input", { type: "checkbox", className: "switch", checked, disabled, onchange }));
+  $("list").replaceChildren(
+    ...(t.url.startsWith("http") ? [
+      el("div", { id: "count" }, String(t.blocked)), el("div", { className: "empty", style: "padding-top: 0" }, "ads and trackers blocked on this page"),
+      toggle("Block on " + host(t.url), on && !state.paused, (e) => send("pause_shield", { on: !e.target.checked }), !on)] : []),
+    toggle("Block on all sites", on, (e) => send("settings", { value: { ...state.settings, block_ads: e.target.checked } })),
+    toggle("Hide cookie notices", state.settings.block_cookie_notices, (e) => send("settings", { value: { ...state.settings, block_cookie_notices: e.target.checked } }), !on),
+    toggle("Hide social media buttons", state.settings.block_social, (e) => send("settings", { value: { ...state.settings, block_social: e.target.checked } }), !on),
+    ...(t.url.startsWith("http") ? [el("div", { className: "btns" }, el("button", { className: "btn", onclick: () => send("forget_site") }, "Delete cookies of " + host(t.url)))] : []),
+    el("div", { className: "empty" }, "If a page looks broken or will not let you in, switch blocking off for that site."),
+    el("small", { style: "padding: 0 8px" }, "Uses the EasyList, EasyPrivacy, EasyList Cookie and Fanboy Social lists by the EasyList authors (easylist.to), refreshed every 4 days."));
+}
+function drawTabs() {
+  const out = [];
+  let last = null;
+  for (const x of state.tabs) {
+    const g = state.groups.find((g) => g.id === x.group);
+    if (g && g !== last) out.push(groupHead(g));
+    last = g;
+    const chosen = x.id === state.active;
+    if (g?.folded && !chosen) continue;
+    const n = el("div", { className: ["tab", x.private && "private", x.loading && "loading", x.pinned && "pinned", x.asleep && "asleep", g && "grouped",
+        !chosen && state.split?.includes(x.id) && state.split.includes(state.active) && "beside"].filter(Boolean).join(" "),
+      role: "tab", tabIndex: 0, "data-id": x.id, "aria-selected": String(chosen),
+      title: named(x) + (x.private ? " (private)" : "") + (x.asleep ? " (asleep)" : "") },
+      badge(x, !x.private), el("span", { className: "clip" }, named(x)),
+      ...(x.muted ? [mini(MUTED)] : []),
+      x.pinned ? mini(PIN) : cross("Close tab", (e) => { e.stopPropagation(); send("close", { id: x.id }); }));
+    if (g) n.style.setProperty("--mark", MARKS[g.color % 6]);
+    n.onmousedown = (e) => {
+      if (e.target.closest(".x")) return;
+      if (e.button === 1) { e.preventDefault(); send("close", { id: x.id }); }
+      if (e.button === 0) { drag = x.id; if (!chosen) send("select", { id: x.id }); }
+    };
+    n.onkeydown = (e) => { if (e.target === n && (e.key === "Enter" || e.key === " ")) send("select", { id: x.id }); };
+    n.oncontextmenu = (e) => { e.preventDefault(); send("tab_menu", { id: x.id }); };
+    out.push(n);
+  }
+  $("tabs").replaceChildren(...out);
+}
+function groupHead(g) {
+  const count = state.tabs.filter((t) => t.group === g.id).length;
+  const b = el("button", { className: "group", "data-group": g.id, "aria-expanded": String(!g.folded), title: `${g.name}, ${count} ${count === 1 ? "tab" : "tabs"}`,
+    onclick: () => send("fold_group", { id: g.id }), oncontextmenu: (e) => { e.preventDefault(); send("group_menu", { id: g.id }); } },
+    el("i"), el("span", { className: "clip" }, g.name), el("b", {}, g.folded ? String(count) : ""));
+  b.style.setProperty("--mark", MARKS[g.color % 6]);
+  return b;
+}
+function renameGroup(id) {
+  const head = document.querySelector(`[data-group="${id}"]`), g = state.groups.find((g) => g.id === id);
+  if (!head || !g) return;
+  const input = el("input", { value: g.name, maxLength: 40, "aria-label": "Group name" });
+  // A button cannot hold a text field, so swap the whole row while typing.
+  const row = el("div", { className: "group" }, el("i"), input);
+  row.style.setProperty("--mark", MARKS[g.color % 6]);
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    row.remove();
+    save ? send("rename_group", { id, name: input.value }) : drawTabs();
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+  input.onblur = () => finish(true);
+  head.replaceWith(row);
+  input.focus();
+  input.select();
+}
+
+// Find bar
+function openFind() {
+  if (!state.tabs.find((t) => t.id === state.active).url) return;
+  $("finder").hidden = false;
+  layout();
+  $("needle").focus();
+  $("needle").select();
+  if ($("needle").value) send("find", { text: $("needle").value, step: 0 });
+}
+function closeFind(tell = true) {
+  if ($("finder").hidden) return;
+  $("finder").hidden = true;
+  $("found").textContent = "";
+  layout();
+  if (tell) send("find_close");
+}
+function showFound(r) {
+  $("found").textContent = !$("needle").value ? "" : !r ? "Not available here" : r[1] ? `${r[0]} of ${r[1] >= 2000 ? "2000+" : r[1]}` : "No matches";
+}
+
+function showLive({ text, found }) {
+  if (document.activeElement !== $("address") || $("address").value !== text) return;
+  const known = hits.filter((h) => !h.live);
+  setHits([...known, ...found.filter((f) => f.toLowerCase() !== text.toLowerCase()).map((f) => ({ live: true, title: f, url: "" }))]);
+}
+// The sign in the toolbar: shows from the first moment until a little after the end.
+let going = [], goingTimer = 0;
+function showGoing(list) {
+  const now = list.filter((d) => ["active", "checking"].includes(d.state)), ended = list.filter((d) => going.includes(d.id) && ["done", "sharing", "failed"].includes(d.state));
+  const box = $("dl"), words = box.querySelector("span");
+  if (now.length) {
+    clearTimeout(goingTimer);
+    const total = now.reduce((n, d) => n + d.total, 0), got = now.reduce((n, d) => n + d.received, 0), known = now.every((d) => d.total > 0);
+    const share = known ? Math.min(100, Math.floor((100 * got) / total)) : 0;
+    words.textContent = (now.length > 1 ? now.length + " files · " : "") + (known ? share + "%" : got ? size(got) : "Starting");
+    box.querySelector("i").style.width = share + "%";
+    box.title = "Downloading " + now.map((d) => d.name).join(", ");
+    box.hidden = false;
+  } else if (ended.length) {
+    const bad = ended.some((d) => d.state === "failed");
+    words.textContent = bad ? "Stopped" : "Saved";
+    box.querySelector("i").style.width = bad ? "0" : "100%";
+    box.title = ended.map((d) => d.name).join(", ");
+    box.hidden = false;
+    clearTimeout(goingTimer);
+    goingTimer = setTimeout(() => (box.hidden = true), 6000);
+  } else if (going.length) {
+    box.hidden = true; // Paused or cancelled.
+  }
+  box.classList.toggle("going", now.length > 0);
+  box.setAttribute("aria-label", "Downloads: " + words.textContent);
+  going = now.map((d) => d.id);
+}
+function showDownloads(list) {
+  state.downloads = list;
+  showGoing(list);
+  const busy = list.some((d) => ["active", "checking"].includes(d.state));
+  document.querySelector("[data-panel=downloads]").classList.toggle("busy", busy);
+  if (panel === "downloads") drawPanel();
+}
+const clock = (at) => at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+function tick() {
+  const [time, half] = clock(new Date()).split(/\s/);
+  $("clock").replaceChildren(time, el("small", {}, half));
+}
+(function wait() { setTimeout(() => { tick(); wait(); }, 60000 - (Date.now() % 60000) + 50); })();
+let toastTimer;
+function notify(text) {
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 6000);
+}
+
+let openFolder = null, editing = null;
+let lastLayout = "";
+function layout() {
+  if (!state) return;
+  const edge = state.maximized ? 0 : 6;
+  document.documentElement.style.setProperty("--edge", edge + "px");
+  for (const e of document.querySelectorAll(".edge")) e.hidden = state.maximized;
+  const tabsOnTop = state.settings.tabs === "top";
+  document.body.classList.toggle("top", tabsOnTop);
+  document.body.classList.toggle("slim", !tabsOnTop && (state.settings.slim || innerWidth < 820));
+  const r = $("stage").getBoundingClientRect(), drop = Math.max($("drop").hidden ? 0 : $("drop").offsetHeight, $("finder").hidden ? 0 : $("finder").offsetHeight);
+  const shelf = $("shelf").hidden ? 0 : $("shelf").offsetWidth;
+  $("start").style.display = shelf && shelf >= r.width ? "none" : "";
+  $("finder").style.right = shelf < r.width ? shelf + "px" : 0;
+  const args = { top: r.top + drop, left: r.left, right: innerWidth - r.right, bottom: innerHeight - r.bottom, shelf,
+    popup_top: r.top + Math.max(drop, document.querySelector("#shelf header").offsetHeight) };
+  const key = JSON.stringify(args);
+  if (key !== lastLayout) { lastLayout = key; send("layout", args); }
+}
+
+// Address field
+function focusAddress() { $("address").focus(); $("address").select(); }
+function closeDrop() { hits = []; picked = -1; $("drop").hidden = true; layout(); }
+function showSuggestions({ text, items }) {
+  if (document.activeElement !== $("address") || $("address").value !== text) return;
+  setHits(items);
+}
+function setHits(items) {
+  hits = items; picked = -1;
+  $("drop").hidden = !items.length;
+  $("drop").replaceChildren(...items.map((p) => el("button", { className: "hit", role: "option", tabIndex: -1,
+    onmousedown: (e) => { e.preventDefault(); go(p.url || p.title); } }, p.live ? mini("M7.500 3a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM11 11l3.500 3.500") : badge(p),
+    el("span", { className: "clip" }, named(p)), el("span", { className: "clip" }, p.url))));
+  layout();
+}
+function go(text) { closeDrop(); $("address").value = text; $("address").blur(); send("go", { text }); }
+$("field").onsubmit = (e) => { e.preventDefault(); go(picked < 0 ? $("address").value : hits[picked].url || hits[picked].title); };
+// Select everything on the first click only. Doing it on focus would also fire
+// late after Ctrl+L and swallow the first typed letter.
+let firstClick = false;
+$("address").onmousedown = () => (firstClick = document.activeElement !== $("address"));
+$("address").onmouseup = () => { if (firstClick && $("address").selectionStart === $("address").selectionEnd) $("address").select(); };
+$("address").onblur = closeDrop;
+$("address").oninput = () => { const text = $("address").value; text.trim() ? send("suggest", { text }) : closeDrop(); };
+$("address").onkeydown = (e) => {
+  if (e.key === "Escape") { $("address").value = state.tabs.find((t) => t.id === state.active).url; closeDrop(); $("address").select(); }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || !hits.length) return;
+  e.preventDefault();
+  picked = picked < 0 && step < 0 ? hits.length - 1 : (picked + step + hits.length) % hits.length;
+  [...$("drop").children].forEach((n, i) => n.setAttribute("aria-selected", String(i === picked)));
+};
+
+// Shelf
+function togglePanel(name) {
+  if (panel === "popup") { popup = null; send("close_popup"); }
+  panel = panel === name ? null : name;
+  $("shelf").hidden = !panel;
+  if (panel === "history") { $("find").value = ""; send("history", { text: "" }); }
+  if (panel) drawPanel();
+  for (const b of document.querySelectorAll("[data-panel]")) b.setAttribute("aria-pressed", String(b.dataset.panel === panel));
+  for (const b of $("exts").children) b.setAttribute("aria-pressed", String(panel === "popup" && b.dataset.ext === popup));
+  layout();
+}
+function openPopup(id) {
+  const again = panel === "popup" && popup === id;
+  if (panel) togglePanel(panel);
+  if (!again) {
+    popup = id;
+    togglePanel("popup");
+    send("open_popup", { id });
+  }
+  render(state);
+}
+function row(p, below, open, removeLabel, remove) {
+  return el("div", { className: "row" }, el("button", { onclick: open, title: p.url || p.title }, badge(p), two(p, below)), ...(remove ? [cross(removeLabel, remove)] : []));
+}
+const empty = (text) => el("div", { className: "empty" }, text);
+function drawPanel() {
+  const title = PANELS[panel] || state.extensions.find((x) => x.id === popup)?.name || "Extension";
+  document.querySelector("#shelf header").replaceChildren(el("h2", { className: "clip" }, title),
+    cross("Close panel", () => { togglePanel(panel); render(state); }));
+  if (panel === "popup") $("list").replaceChildren();
+  if (panel === "extensions") drawExtensions();
+  if (panel === "shield") drawShield();
+  $("find").hidden = panel !== "history";
+  if (panel === "bookmarks") drawBookmarks();
+  if (panel === "downloads") drawDownloads();
+  if (panel === "settings") drawSettings();
+}
+const size = (n) => n < 1000 ? Math.round(n) + " bytes" : n < 1e6 ? (n / 1e3).toFixed(0) + " KB" : n < 1e9 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e9).toFixed(2) + " GB";
+function loadCard(d) {
+  const button = (text, onclick, kind = "") => el("button", { className: "btn " + kind, onclick }, text);
+  const act = (action) => () => send("control_download", { id: d.id, action });
+  const amount = d.total > 0 ? `${size(d.received)} of ${size(d.total)}` : d.received > 0 ? size(d.received) : "";
+  const words = { active: d.torrent && !d.peers ? "Looking for people sharing this" : "Saving", paused: "Paused", done: "Saved", failed: "Stopped before it finished", checking: "Checking what is already here", sharing: "Saved, and sharing with others" }[d.state];
+  const running = ["active", "paused", "checking"].includes(d.state), again = d.fast || d.torrent, bar = el("i");
+  if (d.total > 0) bar.style.width = (100 * d.received / d.total).toFixed(1) + "%";
+  return el("div", { className: "load" }, el("b", { className: "clip", style: "display:block", title: d.name }, d.name),
+    ...(running ? [el("div", { className: "track" + (d.total > 0 ? "" : " unknown") }, bar)] : []),
+    el("small", {}, [words, amount, d.state === "active" && d.speed > 0 && size(d.speed) + "/s", d.state === "active" && d.parts > 1 && `${d.parts} connections`,
+      d.peers > 0 && `${d.peers} ${d.peers === 1 ? "person" : "people"}`, d.up > 1000 && `sending ${size(d.up)}/s`].filter(Boolean).join(" · ")),
+    ...(d.state === "failed" && d.error ? [el("small", {}, d.error)] : []),
+    el("div", { className: "btns" }, ...(d.state === "active" ? [button("Pause", act("pause"))] : []), ...(d.state === "paused" ? [button("Continue", act("resume"))] : []),
+      ...(d.state === "failed" && again ? [button("Try again", act("resume"))] : []), ...(d.state === "sharing" ? [button("Stop sharing", act("stop"))] : []),
+      ...(d.state === "done" && !d.torrent && /\.torrent$/i.test(d.name) ? [button("Open torrent", () => send("open_torrent", { id: d.id }), "main")] : []), ...(running || (d.state === "failed" && again) ? [button("Cancel", act("cancel"), "bad")] : []), ...(["done", "sharing"].includes(d.state) ? [button("Show in folder", () => send("show_download", { id: d.id }))] : [])));
+}
+function drawDownloads() {
+  // Keep the card, its ticks and its scroll position while progress updates.
+  const key = JSON.stringify(state.asking), old = $("list").querySelector(".ask");
+  const card = state.asking ? (old?.dataset.key === key ? old : torrentCard(state.asking, key)) : null;
+  const scroll = card?.querySelector(".pick")?.scrollTop || 0;
+  $("list").replaceChildren(...(card ? [card] : []),
+    ...(state.downloads.length ? state.downloads.map(loadCard) : card ? [] : [empty("Files you download in this session will be listed here.")]),
+    el("div", { className: "btns" }, el("button", { className: "btn", onclick: () => send("pick_torrent") }, "Open a torrent file")));
+  if (scroll) card.querySelector(".pick").scrollTop = scroll;
+}
+function torrentCard(a, key) {
+  const button = (text, onclick, kind = "") => el("button", { className: "btn " + kind, onclick }, text);
+  const card = el("div", { className: "ext ask", "data-key": key }, el("b", { className: "clip", style: "display:block", title: a.name }, a.name));
+  const stop = (text) => button(text, () => send("torrent_decline"));
+  const say = (text) => el("p", {}, text);
+  if (a.error) card.append(say(a.error));
+  if (a.step === "looking") card.append(say("Asking others what this torrent holds. This can take a minute."), el("div", { className: "btns" }, stop("Cancel")));
+  const notice = "Torrents come from other people, who can see your internet address while you are connected. You also upload to them while downloading. Proxy settings are not used.";
+  if (a.step === "ask") card.append(...(a.error ? [] : [say(notice)]), el("div", { className: "btns" },
+    ...((!a.error || /Nobody|try again/i.test(a.error)) ? [button(a.error ? "Try again" : "Continue", () => send("torrent_look_up"), "main")] : []), stop(a.error ? "Close" : "Cancel")));
+  if (a.step === "choose") {
+    const files = a.contents.files.map((f, i) => ({ ...f, i })).filter((f) => !f.padding);
+    const total = el("small", {}), start = button("Download", () => send("torrent_start", { files: picked() }), "main");
+    const boxes = files.map((f) => el("input", { type: "checkbox", checked: true }));
+    const picked = () => files.filter((f, n) => boxes[n].checked).map((f) => f.i);
+    const count = () => {
+      const on = files.filter((f, n) => boxes[n].checked);
+      total.textContent = `${on.length} of ${files.length} ${files.length === 1 ? "file" : "files"}, ${size(on.reduce((n, f) => n + f.size, 0))}`;
+      start.disabled = !on.length;
+      all.textContent = on.length === files.length ? "Choose none" : "Choose all";
+    };
+    const all = button("", () => { const on = boxes.some((b) => !b.checked); boxes.forEach((b) => (b.checked = on)); count(); });
+    card.append(el("div", { className: "pick", onchange: count }, ...files.map((f, n) => el("label", { title: f.name }, boxes[n], el("span", { className: "clip" }, f.name), el("small", {}, size(f.size))))),
+      total, say(notice), say("Only download what you are allowed to share."), el("div", { className: "btns" }, start, ...(files.length > 1 ? [all] : []), stop("Cancel")));
+    count();
+  }
+  return card;
+}
+function openPanel(name) { if (panel !== name) togglePanel(name); }
+function drawBookmarks() {
+  const line = (b) => editing === b.url ? editCard(b) : (() => {
+    const r = row(b, host(b.url), () => send("go", { text: b.url }), "Edit bookmark", () => { editing = b.url; drawPanel(); });
+    r.querySelector(".x").innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 10l.6-2.600L8.200 1.800l2 2L4.600 9.400z"/></svg>';
+    return r;
+  })();
+  const folders = [...new Set(state.bookmarks.map((b) => b.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const open = new Set([...$("list").querySelectorAll("details[open]")].map((d) => d.dataset.name));
+  if (openFolder) open.add(openFolder);
+  openFolder = null;
+  $("list").replaceChildren(
+    ...(state.bookmarks.length ? [] : [empty("Nothing saved yet. Press Ctrl+D on a page to keep it here.")]),
+    ...folders.map((f) => {
+      const inside = state.bookmarks.filter((b) => b.folder === f);
+      return el("details", { open: open.has(f) || inside.some((b) => b.url === editing), "data-name": f }, el("summary", {}, el("span", { className: "clip" }, f), el("small", {}, String(inside.length))), ...inside.map(line));
+    }),
+    ...state.bookmarks.filter((b) => !b.folder).map(line),
+    el("div", { className: "btns" }, el("button", { className: "btn", onclick: () => send("import_bookmarks") }, "Import from a file")),
+    el("small", { style: "padding: 0 8px" }, "Export your bookmarks from the other browser as an HTML file, then pick it here."));
+}
+function editCard(b) {
+  const title = el("input", { value: b.title }), folder = el("input", { value: b.folder, placeholder: "None", list: "folders" });
+  folder.setAttribute("list", "folders");
+  const names = el("datalist", { id: "folders" }, ...new Set(state.bookmarks.map((b) => b.folder).filter(Boolean).map((f) => f)));
+  names.replaceChildren(...[...new Set(state.bookmarks.map((b) => b.folder).filter(Boolean))].map((f) => el("option", { value: f })));
+  const close = () => { editing = null; drawPanel(); };
+  const save = () => { editing = null; openFolder = folder.value.trim() || null; send("edit_bookmark", { url: b.url, title: title.value, folder: folder.value }); };
+  return el("form", { className: "edit", onsubmit: (e) => { e.preventDefault(); save(); }, onkeydown: (e) => e.key === "Escape" && close() },
+    el("label", {}, "Name", title), el("label", {}, "Folder", folder), names,
+    el("div", { className: "btns" }, el("button", { className: "btn main" }, "Save"), el("button", { type: "button", className: "btn", onclick: close }, "Cancel"),
+      el("button", { type: "button", className: "btn bad", onclick: () => { editing = null; send("remove_bookmark", { url: b.url }); } }, "Delete")));
+}
+function extIcon(x) {
+  const b = badge({ url: "", title: x.name }, false);
+  b.replaceChildren(x.icon ? el("img", { alt: "", src: x.icon }) : x.name[0]);
+  if (x.icon) b.style.background = "none";
+  return b;
+}
+// Plain words for the permissions people should think about.
+function explain(list) {
+  const known = { tabs: "See the addresses and titles of your tabs", history: "Read and change your history", cookies: "Read and change cookies",
+    bookmarks: "Read and change bookmarks", downloads: "Manage downloads", webRequest: "Watch the requests pages make", declarativeNetRequest: "Block or change requests pages make",
+    clipboardRead: "Read what you copy", nativeMessaging: "Talk to other programs on this PC", proxy: "Change how you connect to the internet", debugger: "Fully control pages",
+    scripting: "Run code in pages it can reach", storage: "Keep its own settings" };
+  const out = new Set(), sites = new Set();
+  for (const p of list) {
+    if (p === "<all_urls>" || /^(\*|https?):\/\/\*\//.test(p)) out.add("Read and change everything on every site you visit");
+    else if (p.includes("://")) sites.add(p.split("://")[1].split("/")[0]);
+    else out.add(Object.hasOwn(known, p) ? known[p] : "Use: " + p);
+  }
+  if (sites.size) out.add("Read and change pages on " + [...sites].slice(0, 6).join(", ") + (sites.size > 6 ? ` and ${sites.size - 6} more` : ""));
+  return out.size ? [...out] : ["Nothing beyond its own pages"];
+}
+function drawExtensions() {
+  const button = (text, onclick, kind = "") => el("button", { className: "btn " + kind, onclick }, text);
+  const top = (x, ...end) => el("div", {}, extIcon(x), el("span", {}, el("b", { className: "clip", style: "display:block" }, x.name), el("small", {}, "Version " + (x.version || "unknown"))), ...end);
+  const ask = state.pending;
+  const cards = state.extensions.map((x) => el("div", { className: "ext" },
+    top(x, el("input", { type: "checkbox", className: "switch", checked: x.enabled, "aria-label": "Use " + x.name, onchange: (e) => send("enable_extension", { id: x.id, on: e.target.checked }) })),
+    el("p", {}, x.description),
+    el("div", { className: "btns" }, ...(x.enabled && x.popup ? [button("Open", () => openPopup(x.id))] : []),
+      ...(x.enabled && x.options ? [button("Options", () => send("open_options", { id: x.id }))] : []), ...(x.built_in ? [] : [button("Remove", () => send("remove_extension", { id: x.id }), "bad")])),
+    ...(x.built_in ? [el("small", {}, "Comes with Aleyo, made by Ghostery GmbH. While on, it sends anonymous statistics about trackers to WhoTracks.Me. Switch it off to stop that; Aleyo's own ad blocker keeps working.")] : [])));
+  $("list").replaceChildren(
+    ...(ask ? [el("div", { className: "ext ask" }, top(ask), el("p", {}, "It will be able to:"), el("ul", {}, ...explain(ask.permissions).map((t) => el("li", {}, t))),
+      el("small", {}, "Only add extensions you trust. Aleyo has not checked this one."),
+      el("div", { className: "btns" }, button("Add it", () => send("accept_extension"), "main"), button("Cancel", () => send("decline_extension"))))] : []),
+    ...cards,
+    ...(cards.length || ask ? [] : [el("div", { className: "empty" }, "Add extensions made for Chromium browsers, from a .crx or .zip file or an unpacked folder.")]),
+    el("div", { className: "btns" }, button("Add from file", () => send("pick_extension", { folder: false }), cards.length || ask ? "" : "main"), button("Add folder", () => send("pick_extension", { folder: true }))),
+    el("small", { style: "padding: 0 8px" }, "Extensions do not run in private tabs."));
+}
+// What is ticked stays ticked while the panel redraws.
+const wipe = { history: true, cookies: true, cache: true, hours: 0, step: "" };
+function clearCard() {
+  const tick = (k, label, note) => el("label", { className: "set" }, el("span", {}, label, el("small", {}, note)),
+    el("input", { type: "checkbox", className: "switch", checked: wipe[k], onchange: (e) => { wipe[k] = e.target.checked; wipe.step = ""; refresh(); } }));
+  const range = el("select", { "aria-label": "Time range", onchange: (e) => { wipe.hours = Number(e.target.value); wipe.step = ""; refresh(); } },
+    ...[[1, "Last hour"], [24, "Last 24 hours"], [168, "Last 7 days"], [0, "All time"]].map(([v, text]) => el("option", { value: v, selected: v === wipe.hours }, text)));
+  const go = el("button", { className: "btn bad", onclick() {
+    if (wipe.step !== "sure") { wipe.step = "sure"; return refresh(); }
+    wipe.step = "busy";
+    refresh();
+    send("clear_data", { history: wipe.history, cookies: wipe.cookies, cache: wipe.cache, hours: wipe.hours });
+  } });
+  const refresh = () => {
+    go.textContent = { sure: "Click again to delete for good", busy: "Deleting…", done: "Deleted", failed: "Could not delete. Try again" }[wipe.step] || "Delete";
+    go.disabled = wipe.step === "busy" || !(wipe.history || wipe.cookies || wipe.cache);
+  };
+  refresh();
+  return el("div", { id: "wipe" }, el("h3", {}, "Delete browsing data"),
+    el("label", { className: "set" }, "From", range),
+    tick("history", "History", "Pages you visited"),
+    tick("cookies", "Cookies and site data", "Signs you out of most sites"),
+    tick("cache", "Cache", "Saved copies of pictures and files"),
+    el("div", { className: "btns" }, go),
+    el("small", { style: "padding: 0 8px" }, "Bookmarks, settings and downloaded files stay."));
+}
+function showCleared(ok) {
+  wipe.step = ok ? "done" : "failed";
+  if (panel === "settings") drawPanel();
+  if (ok) setTimeout(() => { if (wipe.step === "done") { wipe.step = ""; if (panel === "settings") drawPanel(); } }, 4000);
+}
+function openClear() {
+  if (state.private_window) return openPanel("settings"), notify("Closing this private window deletes its history, cookies and cache.");
+  openPanel("settings");
+  $("wipe").scrollIntoView({ block: "start" });
+}
+function newProfile() {
+  const input = el("input", { id: "newprofile", placeholder: "New profile name", maxLength: 30, "aria-label": "New profile name" });
+  return el("form", { className: "set", onsubmit: (e) => {
+    e.preventDefault();
+    const name = input.value.replace(/[^\p{L}\p{N} _-]/gu, "").trim();
+    if (!name) return;
+    input.blur();
+    send("open_profile", { name });
+    setTimeout(() => send("ready"), 1500); // Shows the new one in the list.
+  } }, input, el("button", { className: "btn" }, "Create"));
+}
+function drawSettings() {
+  const s = state.settings;
+  const change = (k, v) => send("settings", { value: { ...s, [k]: v } });
+  const seg = (label, k, options) => el("div", { className: "set" }, label, el("div", { className: "seg", role: "group", "aria-label": label },
+    ...options.map(([v, text]) => el("button", { "aria-pressed": String(v === s[k]), onclick: () => change(k, v) }, text))));
+  const toggle = (label, k) => el("label", { className: "set" }, label, el("input", { type: "checkbox", className: "switch", checked: s[k], onchange: (e) => change(k, e.target.checked) }));
+  const swatches = Object.entries(ACCENTS).map(([k, c]) => {
+    const b = el("button", { className: "swatch", title: k, "aria-label": "Accent " + k, "aria-pressed": String(k === s.accent), onclick: () => change("accent", k) });
+    b.style.background = c;
+    return b;
+  });
+  $("list").replaceChildren(
+    ...(state.private_window ? [el("small", { className: "empty" }, "Changes here last until this private window closes.")] : [
+    el("h3", {}, "Look"),
+    seg("Theme", "theme", [["system", "Auto"], ["light", "Light"], ["dark", "Dark"]]),
+    el("div", { className: "set" }, "Accent", el("div", {}, ...swatches)),
+    seg("Tabs", "tabs", [["side", "Side"], ["top", "Top"]]),
+    toggle("Bookmark row", "bookmark_bar"),
+    el("h3", {}, "Home page"),
+    el("div", { className: "scenes" }, ...Object.entries(SCENES).map(([k, name]) => {
+      const i = el("i"), dark = !document.documentElement.classList.contains("light");
+      if (k !== "plain") i.innerHTML = scene(k, dark).replaceAll(`s${k}`, `t${k}`);
+      return el("button", { "aria-pressed": String(k === s.background), onclick: () => change("background", k) }, i, name);
+    }), (() => {
+      const i = el("i");
+      if (picture) i.style.backgroundImage = `url("${picture}")`;
+      return el("button", { "aria-pressed": String(s.background === "picture"), onclick: () => send("pick_picture") }, i, "My picture…");
+    })()),
+    ]),
+    el("h3", {}, "Browsing"),
+    el("label", { className: "set" }, "Search with", el("select", { onchange: (e) => change("engine", e.target.value) }, ...state.engines.map((v) => el("option", { value: v, selected: v === s.engine }, v)))),
+    toggle("Reopen my tabs next time", "restore"),
+    toggle("Let unused tabs sleep after 5 minutes", "sleep_tabs"),
+    toggle("Suggestions from the search engine", "live_suggestions"),
+    el("small", { style: "padding: 0 8px" }, "Sends what you type in the address field to DuckDuckGo or Google, whichever you search with. Never from private tabs."),
+    ...(state.installed ? [el("div", { className: "btns" }, el("button", { className: "btn", onclick: () => send("choose_default") }, "Make Aleyo my default browser"))] : []),
+    el("h3", {}, "Downloads"),
+    toggle("Use several connections for big files", "fast_downloads"),
+    ...(s.fast_downloads ? [seg("Connections", "connections", [[4, "4"], [8, "8"], [16, "16"]])] : []),
+    el("small", { style: "padding: 0 8px" }, "Helps most where a site limits the speed of each connection. Uses the engine of Mister Download Manager by Ahmed Nefzaoui (GPL-3.0)."),
+    toggle("Keep sharing torrents after they finish", "share_torrents"),
+    el("h3", {}, "Profiles"),
+    el("small", { style: "padding: 0 8px" }, "Each profile has its own tabs, bookmarks, logins and extensions, in its own window."),
+    ...["", ...state.profiles].map((name) => el("div", { className: "set" }, name || "Main", name === state.profile ? el("small", {}, "This window")
+      : el("button", { className: "btn", onclick: () => send("open_profile", { name }) }, "Open"))),
+    newProfile(),
+    el("h3", {}, "Privacy"),
+    toggle("Block ads and trackers", "block_ads"),
+    ...(state.private_window ? [] : [clearCard()]),
+    el("small", { style: "padding: 0 8px" }, `Aleyo ${state.version}`),
+    ...(state.update ? [el("div", { className: "btns" }, el("button", { className: "btn main", onclick: () => send("new_tab", { url: state.update[1] }) }, `Get version ${state.update[0]}`))] : []));
+}
+function showHistory(items) {
+  if (panel !== "history") return;
+  const out = [];
+  let day = "";
+  for (const v of items) {
+    const at = new Date(v.at * 1000);
+    const d = at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    if (d !== day) out.push(el("h3", {}, (day = d)));
+    out.push(row(v, clock(at) + " · " + host(v.url), () => send("go", { text: v.url }),
+      "Forget this page", (e) => { e.target.closest(".row").remove(); send("forget", { url: v.url }); }));
+  }
+  $("list").replaceChildren(...(out.length ? out : [empty($("find").value ? "No visits match that." : "No history yet.")]));
+}
+$("find").oninput = () => send("history", { text: $("find").value });
+
+// Buttons, window dragging and resizing
+for (const id of ["back", "forward", "reload", "minimize", "maximize", "quit"]) $(id).onclick = () => send(id);
+$("bookmark").onclick = () => send("toggle_bookmark");
+$("dl").onclick = () => openPanel("downloads");
+$("incognito").onclick = () => send("private_window");
+$("add").onclick = () => send("new_tab", { url: "" });
+$("shield").onclick = () => togglePanel("shield");
+$("finder").onsubmit = (e) => { e.preventDefault(); send("find", { text: $("needle").value, step: 1 }); };
+$("needle").oninput = () => send("find", { text: $("needle").value, step: 0 });
+$("finder").onkeydown = (e) => {
+  if (e.key === "Escape") closeFind();
+  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); send("find", { text: $("needle").value, step: -1 }); }
+};
+$("findprev").onclick = () => send("find", { text: $("needle").value, step: -1 });
+$("findnext").onclick = () => send("find", { text: $("needle").value, step: 1 });
+$("findclose").onclick = () => closeFind();
+$("zoom").onclick = () => send("key", { name: "zoom_reset" });
+$("slim").onclick = () => send("settings", { value: { ...state.settings, slim: true } });
+$("brand").onclick = () => state.settings.slim && send("settings", { value: { ...state.settings, slim: false } });
+for (const b of document.querySelectorAll("[data-panel]")) b.onclick = () => togglePanel(b.dataset.panel);
+for (const id of ["bar", "rail", "marks"]) $(id).onmousedown = (e) => {
+  if (e.button || e.target.closest("button, input, form, .tab, .group, #dock")) return;
+  send(e.detail === 2 ? "maximize" : "drag");
+};
+addEventListener("mousemove", (e) => {
+  if (drag === null) return;
+  if (!e.buttons) { drag = null; return; }
+  const [at, near, far] = state.settings.tabs === "top" ? [e.clientX, "left", "right"] : [e.clientY, "top", "bottom"];
+  const tabs = [...document.querySelectorAll("#tabs .tab")], place = (n) => state.tabs.findIndex((t) => t.id === Number(n.dataset.id));
+  const over = tabs.find((n) => { const r = n.getBoundingClientRect(); return at >= r[near] && at < r[far]; });
+  if (!over) return;
+  const to = place(over), from = state.tabs.findIndex((t) => t.id === drag);
+  if (to < 0 || from < 0 || to === from) return;
+  // Cross the middle of the neighbour before swapping, so it does not flicker.
+  const r = over.getBoundingClientRect(), mid = (r[near] + r[far]) / 2;
+  if (to > from ? at > mid : at < mid) send("move", { id: drag, to });
+});
+addEventListener("mouseup", () => (drag = null));
+for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
+  const n = el("div", { className: "edge", onmousedown: (e) => { e.preventDefault(); send("resize", { dir }); } });
+  const corner = dir.length === 2, size = corner ? "10px" : "5px";
+  Object.assign(n.style, { cursor: dir + "-resize", zIndex: corner ? 10 : 9, width: size, height: size });
+  if (dir.includes("n")) n.style.top = 0; else if (dir.includes("s")) n.style.bottom = 0; else { n.style.top = 0; n.style.height = "100%"; }
+  if (dir.includes("w")) n.style.left = 0; else if (dir.includes("e")) n.style.right = 0; else { n.style.left = 0; n.style.width = "100%"; }
+  document.body.append(n);
+}
+addEventListener("resize", layout);
+addEventListener("blur", () => { $("address").blur(); if (state) render(state); });
+addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
+matchMedia("(prefers-color-scheme: dark)").onchange = () => state && render(state);
+send("ready");
+</script>
+</body>
+</html>

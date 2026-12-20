@@ -4,6 +4,8 @@ name: Windows
 on:
   push:
     branches: [main]
+    # The website and the read-me change nothing in the app.
+    paths-ignore: ['docs/**', '*.md']
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/aleyo.svg" width="96" alt=""></p>
 <h1 align="center">Aleyo</h1>
 <p align="center"><b>Wander freely.</b><br>A small web browser for Windows, with ad blocking, fast downloads and torrents built in.</p>
-<p align="center"><a href="https://github.com/sharathcm17/aleyo-Windows/releases/latest"><b>Download for Windows</b></a> · <a href="https://github.com/sharathcm17/aleyo-android">Aleyo for Android</a></p>
+<p align="center"><a href="https://github.com/sharathcm17/aleyo-Windows/releases/latest"><b>Download for Windows</b></a> · <a href="https://sharathcm17.github.io/aleyo-Windows/">Website</a> · <a href="https://github.com/sharathcm17/aleyo-android">Aleyo for Android</a></p>
 
 ![Aleyo's start page in the light theme](docs/light.png)
 

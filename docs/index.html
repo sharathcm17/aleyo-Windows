@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aleyo, a web browser for Windows and Android</title>
+<meta name="description" content="A small web browser with ad blocking, fast downloads and torrents built in. Free and open source, for Windows and Android.">
+<meta property="og:title" content="Aleyo">
+<meta property="og:description" content="A small web browser with ad blocking, fast downloads and torrents built in. For Windows and Android.">
+<meta property="og:image" content="https://sharathcm17.github.io/aleyo-Windows/site/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#cfeaea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#071a22" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="site/aleyo.svg" type="image/svg+xml">
+<link rel="preload" href="site/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Anek; src: url(site/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --ink: #10292f; --sky: #cfeaea; --ground: #154c53; --chalk: #f3faf8; --haze: #c3dedc; --road: #f9d7a2;
+  --do: #0f3d47; --lamp: #f9d7a2; --on-do: #ffffff; --scene: url(site/sky-light.svg); --way: url(site/road-light.svg);
+  /* The artwork is 1600 wide and never gets narrower than this, so the road keeps its shape on a phone. */
+  --w: max(100vw, 62rem); --shift: 0px;
+  --side: clamp(1.25rem, 6vw, 7rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #eef7f6; --sky: #071a22; --ground: #05161d; --haze: #a5bdc0; --road: #a85a2c;
+    --do: #ffc48c; --lamp: #ffc48c; --on-do: #2a1404; --scene: url(site/sky-dark.svg); --way: url(site/road-dark.svg); }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.1875rem/1.55 Anek, "Segoe UI", system-ui, sans-serif; overflow-x: hidden; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+a { color: inherit; text-underline-offset: .2em; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--road); outline-offset: 3px; border-radius: 4px; }
+
+/* The sky */
+.sky { position: relative; height: calc(var(--w) * .625); min-height: 40rem; background: var(--scene) calc(50% + var(--shift)) bottom / var(--w) auto no-repeat, var(--sky); padding: 0 var(--side); }
+.name { display: flex; align-items: center; gap: .6rem; padding-top: 1.6rem; font-weight: 650; font-size: 1.35rem; text-decoration: none; width: max-content; }
+.name img { width: 2.4rem; height: 2.4rem; }
+h1 { font-weight: 680; font-stretch: 118%; font-size: clamp(3.1rem, 8.6vw, 8.5rem); line-height: .92; letter-spacing: -.035em; margin-top: clamp(2rem, 6.5vw, 6.5rem); }
+.lead { max-width: 30em; margin-top: 1.4rem; font-size: clamp(1.1875rem, 1.5vw, 1.45rem); line-height: 1.45; }
+.get { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.8rem; }
+.get a { display: inline-block; padding: .8rem 1.5rem .7rem; border-radius: 99px; font-weight: 620; text-decoration: none; background: var(--do); color: var(--on-do); border: 2px solid var(--do); }
+.get a + a { background: transparent; color: var(--ink); border-color: currentColor; }
+.get a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+
+/* The road */
+.way { position: relative; color: var(--chalk); background: var(--way) calc(50% + var(--shift)) 0 / var(--w) 100% no-repeat, var(--ground); padding: clamp(3rem, 8vw, 8rem) var(--side) 0; }
+.stop { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2rem, 6vw, 6rem); align-items: center; margin-bottom: clamp(4.5rem, 11vw, 11rem); }
+.stop:last-child { margin-bottom: 0; padding-bottom: clamp(9rem, 16vw, 15rem); }
+h2 { font-weight: 640; font-stretch: 108%; font-size: clamp(2rem, 3.7vw, 3.5rem); line-height: 1.02; letter-spacing: -.022em; text-wrap: balance; }
+.stop p { margin-top: 1.1rem; max-width: 34em; color: var(--haze); }
+.shot { border-radius: 12px; box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 1.6rem 3.5rem rgb(0 12 16 / .45); }
+.phones { display: flex; justify-content: center; gap: clamp(.8rem, 2vw, 2rem); }
+.phones img { width: min(44%, 17rem); border-radius: 1.5rem; }
+.phones img + img { margin-top: 3.5rem; }
+.word { display: block; width: clamp(13rem, 24vw, 22rem); height: auto; }
+
+/* Where it leads */
+.end { position: relative; color: var(--chalk); background: var(--ground); padding: 0 var(--side) 5rem; text-align: center; }
+.end > img { width: clamp(6.5rem, 10vw, 9.5rem); margin: 0 auto 1.8rem; transform: translateY(-30%); margin-bottom: 0; }
+.end .get { justify-content: center; }
+.end .get a { background: var(--lamp); border-color: var(--lamp); color: #10292f; }
+.end .get a + a { background: transparent; color: var(--chalk); border-color: currentColor; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2.2rem 3rem; text-align: left; max-width: 78rem; margin: 5.5rem auto 0; }
+.facts dt { font-weight: 640; font-size: 1.25rem; }
+.facts dd { margin-top: .35rem; color: var(--haze); }
+footer { color: var(--haze); background: var(--ground); padding: 0 var(--side) 3rem; font-size: 1rem; }
+footer p { max-width: 78rem; margin: 0 auto; border-top: 1px solid rgb(255 255 255 / .18); padding-top: 1.5rem; }
+footer a { margin-right: 1.4rem; white-space: nowrap; }
+
+@media (max-width: 54rem) {
+  /* Brings the sun and the start of the road into view. */
+  :root { --shift: -11rem; --way: url(site/road-light-phone.svg); }
+  .sky { height: 46rem; }
+  /* On a phone the phone app comes first. */
+  .get a { border-color: currentColor; background: transparent; color: var(--ink); }
+  .get a + a { order: -1; background: var(--do); color: var(--on-do); border-color: var(--do); }
+  .end .get a { background: transparent; color: var(--chalk); border-color: currentColor; }
+  .end .get a + a { background: var(--lamp); color: #10292f; border-color: var(--lamp); }
+  .stop { grid-template-columns: minmax(0, 1fr); }
+  /* Solid ground behind the words, so the road passes behind them. */
+  .stop > div:first-child { background: var(--ground); margin: 0 calc(0px - var(--side)); padding: .8rem var(--side) 1.2rem; }
+}
+@media (max-width: 54rem) and (prefers-color-scheme: dark) { :root { --way: url(site/road-dark-phone.svg); } }
+</style>
+</head>
+<body>
+<header class="sky">
+  <a class="name" href="#"><img src="site/aleyo.svg" alt="" width="38" height="38">Aleyo</a>
+  <h1>Wander<br>freely.</h1>
+  <p class="lead">A small web browser with ad blocking, fast downloads and torrents built in. Free, for Windows and Android.</p>
+  <p class="get">
+    <a href="https://github.com/sharathcm17/aleyo-Windows/releases/latest/download/aleyo-setup.exe">Download for Windows</a>
+    <a href="https://github.com/sharathcm17/aleyo-android/releases/latest">Get the Android app</a>
+  </p>
+</header>
+
+<main>
+<div class="way">
+  <section class="stop">
+    <div>
+      <h2>Fewer ads in the way</h2>
+      <p>Aleyo blocks ads and trackers from the first page you open, and comes with Ghostery. A shield beside the address shows how many it stopped. If a site breaks, switch blocking off for that site alone.</p>
+    </div>
+    <picture><source srcset="site/windows-dark.webp" media="(prefers-color-scheme: dark)"><img class="shot" src="site/windows-light.webp" width="1278" height="820" loading="lazy" alt="Aleyo on Windows: tabs down the left side, and a start page with a clock and the sites visited most"></picture>
+  </section>
+
+  <section class="stop">
+    <div>
+      <h2>Big files, sooner</h2>
+      <p>Where a site limits the speed of each connection, Aleyo fetches a file over up to 16 at once. Close Aleyo halfway and you can continue the download next time. Magnet links and torrents open here too.</p>
+    </div>
+    <picture><source srcset="site/downloads-dark.webp" media="(prefers-color-scheme: dark)"><img class="shot" src="site/downloads-light.webp" width="1560" height="990" loading="lazy" alt="The downloads panel with two files arriving over 8 connections each, and one finished"></picture>
+  </section>
+
+  <section class="stop">
+    <div>
+      <h2>The same road on your phone</h2>
+      <p>The Android app has the same look, the same blocking and the same downloads, which keep going while you use other apps. Private tabs leave no history behind.</p>
+    </div>
+    <div class="phones"><img class="shot" src="site/phone-light.webp" width="620" height="1343" loading="lazy" alt="Aleyo on a phone in the light theme"><img class="shot" src="site/phone-dark.webp" width="620" height="1343" loading="lazy" alt="Aleyo on a phone in the dark theme"></div>
+  </section>
+
+  <section class="stop">
+    <div>
+      <svg class="word" role="img" aria-label="ಅಲೆಯೋ" viewBox="78 -1678 8074 1711" fill="currentColor"><path d="M1422 -455H845V-661H1422ZM1395 -1208Q1615 -1208 1724 -1088Q1832 -969 1832 -728V-642Q1832 -306 1615 -137Q1397 32 965 32Q524 32 301 -139Q78 -310 78 -650V-675L342 -664V-627Q342 -418 497 -312Q652 -206 962 -206Q1262 -206 1413 -316Q1563 -426 1563 -648V-734Q1563 -861 1525 -920Q1486 -979 1401 -979Q1334 -979 1300 -941Q1267 -903 1267 -828V-806Q1267 -733 1302 -697Q1337 -661 1409 -661V-638H1183V-669Q1101 -683 1059 -733Q1017 -783 1017 -876V-898Q1017 -1047 1113 -1128Q1209 -1208 1395 -1208ZM501 -1208Q692 -1208 789 -1114Q886 -1020 886 -839V-817Q886 -655 812 -570Q738 -484 598 -484Q500 -484 437 -524Q375 -564 350 -637H304L315 -789Q345 -738 393 -711Q442 -684 505 -684Q569 -684 601 -717Q632 -750 632 -816V-838Q632 -910 600 -946Q567 -983 501 -983Q417 -983 379 -927Q341 -870 341 -756V-659L79 -667V-734Q79 -968 185 -1088Q290 -1208 501 -1208ZM2768 33Q2400 33 2211 -130Q2022 -294 2022 -615V-664L2287 -671V-607Q2287 -407 2409 -306Q2530 -205 2768 -205Q3002 -205 3115 -304Q3227 -403 3227 -595V-662Q3227 -816 3159 -888Q3090 -960 2949 -960V-980H3293V-958Q3394 -936 3447 -853Q3499 -769 3499 -613V-573Q3499 -272 3315 -119Q3131 33 2768 33ZM3209 -960H2933V-1173H3199ZM2284 -664 2022 -646V-727Q2022 -966 2131 -1087Q2240 -1208 2458 -1208Q2654 -1208 2754 -1111Q2854 -1015 2854 -829V-811Q2854 -645 2778 -557Q2701 -470 2555 -470Q2452 -470 2386 -512Q2321 -553 2295 -629H2247L2257 -783Q2289 -728 2341 -699Q2393 -670 2462 -670Q2532 -670 2566 -705Q2600 -740 2600 -812V-829Q2600 -905 2565 -944Q2529 -983 2457 -983Q2365 -983 2324 -924Q2284 -865 2284 -745ZM3212 -960H3028L3025 -1173H3156Q3234 -1173 3272 -1212Q3310 -1251 3310 -1334V-1351Q3310 -1409 3285 -1439Q3260 -1469 3210 -1469Q3161 -1469 3137 -1443Q3113 -1417 3113 -1365V-1360Q3113 -1334 3118 -1309Q3124 -1284 3133 -1263H2911Q2895 -1288 2887 -1323Q2878 -1359 2878 -1398V-1403Q2878 -1537 2962 -1607Q3047 -1678 3207 -1678Q3376 -1678 3464 -1591Q3553 -1505 3553 -1342V-1318Q3553 -1140 3466 -1050Q3379 -960 3212 -960ZM5008 -980H5362V-953Q5484 -927 5546 -832Q5607 -736 5607 -559V-478Q5607 -226 5494 -97Q5381 31 5154 31Q4961 31 4861 -66Q4761 -164 4760 -339V-504L4867 -507V-441Q4867 -330 4925 -269Q4982 -208 5096 -208Q5219 -208 5277 -281Q5336 -353 5336 -498V-613Q5336 -790 5255 -875Q5174 -960 5008 -960ZM4971 -1173H5265L5267 -960H4971ZM4873 -660V-530Q4873 -253 4724 -110Q4575 33 4291 33Q4008 33 3859 -109Q3710 -251 3710 -527V-660Q3710 -936 3858 -1078Q4007 -1220 4291 -1220Q4575 -1220 4724 -1078Q4873 -936 4873 -660ZM4291 -204Q4445 -204 4523 -287Q4601 -370 4601 -530V-656Q4601 -817 4523 -900Q4444 -983 4291 -983Q4138 -983 4060 -900Q3981 -817 3981 -657V-530Q3981 -370 4060 -287Q4138 -204 4291 -204ZM5292 -960H5107L5105 -1173H5236Q5314 -1173 5352 -1212Q5390 -1251 5390 -1334V-1351Q5390 -1409 5365 -1439Q5339 -1469 5290 -1469Q5241 -1469 5217 -1443Q5192 -1417 5192 -1365V-1360Q5192 -1334 5198 -1309Q5203 -1284 5212 -1263H4991Q4975 -1288 4967 -1323Q4958 -1359 4958 -1398V-1403Q4958 -1537 5042 -1607Q5126 -1678 5287 -1678Q5455 -1678 5544 -1591Q5632 -1505 5632 -1342V-1318Q5632 -1140 5545 -1050Q5459 -960 5292 -960ZM5752 -207Q5825 -207 5859 -253Q5894 -298 5894 -394V-527H6159V-379Q6159 -177 6074 -73Q5989 31 5818 31Q5666 31 5585 -55Q5504 -141 5504 -303V-408L5604 -409V-387Q5604 -207 5752 -207ZM6515 -1208Q6823 -1208 6980 -1051Q7137 -894 7137 -587V-515L6871 -491V-592Q6871 -781 6783 -878Q6696 -975 6515 -975Q6334 -975 6247 -881Q6159 -787 6159 -599V-512H5894V-603Q5894 -902 6050 -1055Q6206 -1208 6515 -1208ZM7137 -519V-441Q7137 -206 7034 -88Q6930 31 6719 31Q6520 31 6420 -63Q6321 -156 6321 -337V-365Q6321 -533 6396 -622Q6472 -712 6622 -712Q6718 -712 6779 -668Q6840 -625 6863 -544H6909L6896 -394Q6867 -447 6822 -476Q6776 -504 6715 -504Q6645 -504 6612 -468Q6579 -433 6579 -361V-336Q6579 -264 6613 -227Q6648 -191 6719 -191Q6801 -191 6836 -244Q6872 -297 6872 -407V-496ZM7581 -663 7319 -643V-724Q7319 -965 7428 -1087Q7538 -1208 7755 -1208Q7952 -1208 8052 -1112Q8153 -1015 8153 -829V-811Q8153 -645 8076 -558Q7999 -471 7853 -471Q7749 -471 7683 -512Q7618 -553 7592 -629H7545L7554 -783Q7587 -728 7639 -699Q7691 -670 7759 -670Q7830 -670 7864 -705Q7898 -741 7898 -812V-829Q7898 -905 7863 -944Q7827 -983 7755 -983Q7662 -983 7622 -924Q7581 -865 7581 -745ZM7319 -660 7585 -672V-602Q7585 -395 7694 -300Q7803 -205 8032 -205H8114L8067 16H7977Q7650 16 7484 -138Q7319 -291 7319 -601Z"/></svg>
+      <p>Aleyo is everyday Kannada for wandering. <i>Ale</i> is also a wave, which is why the hills here roll like water.</p>
+    </div>
+  </section>
+</div>
+
+<section class="end">
+  <img src="site/aleyo.svg" alt="" width="152" height="152">
+  <h2>Where to?</h2>
+  <p class="get">
+    <a href="https://github.com/sharathcm17/aleyo-Windows/releases/latest/download/aleyo-setup.exe">Download for Windows</a>
+    <a href="https://github.com/sharathcm17/aleyo-android/releases/latest">Get the Android app</a>
+  </p>
+  <dl class="facts">
+    <div><dt>Installing on Windows</dt><dd>For 64-bit Windows 10 and 11. Windows may say it does not know the publisher, because the installer has no paid certificate. If you trust this page, choose More info, then Run anyway.</dd></div>
+    <div><dt>Installing on Android</dt><dd>For Android 10 and newer. Open the link on your phone and tap the APK. Android will ask whether your browser may install apps.</dd></div>
+    <div><dt>What it does not do</dt><dd>Aleyo has no account, does not save passwords and does not sync. On Windows it runs some Chrome extensions, not all.</dd></div>
+    <div><dt>What it sends</dt><dd>While Ghostery is on, it sends anonymous statistics about trackers to WhoTracks.Me. You can switch Ghostery off.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer><p>
+  <a href="https://github.com/sharathcm17/aleyo-Windows">Source for Windows</a>
+  <a href="https://github.com/sharathcm17/aleyo-android">Source for Android</a>
+  <a href="https://github.com/sharathcm17/aleyo-Windows/blob/main/NOTICE.md">Licence and credits</a>
+</p></footer>
+</body>
+</html>

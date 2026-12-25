@@ -119,6 +119,10 @@ body.top #dock { background: none; padding: 0; }
 #field:focus-within #safety { display: none; }
 #address { flex: 1; min-width: 0; width: 0; height: 100%; border: 0; background: none; outline: 0; padding: 0; -webkit-user-select: text; user-select: text; }
 #address::placeholder { color: var(--dim); }
+/* A message about the page, shown in place of its address for a moment. */
+#note { flex: 1; min-width: 0; height: 28px; padding: 0 var(--s2); border-radius: var(--pill); text-align: left; font-size: var(--small); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#field:has(#note:not([hidden])) :is(#address, #safety) { display: none; }
 #zoom { font-size: var(--small); padding: 3px 10px; border-radius: var(--pill); background: var(--hover); }
 #field .tool { width: 28px; height: 28px; border-radius: var(--pill); }
 #field .tool svg { width: 15px; }
@@ -273,6 +277,7 @@ body.private-window #brand > svg { color: var(--accent); }
   <form id="field">
     <button type="button" id="shield" aria-label="Ad blocking" title="Ad blocking"><svg viewBox="0 0 17 17"><path d="M8.500 2l5 2v4c0 3.500-2.200 5.700-5 7-2.800-1.300-5-3.500-5-7V4z"/></svg><span id="stopped"></span></button>
     <span id="safety"></span>
+    <button type="button" id="note" hidden></button>
     <input id="address" aria-label="Web address or search" placeholder="Where to? Type an address or a few words" autocomplete="off" spellcheck="false" aria-controls="drop">
     <button type="button" id="zoom" title="Back to 100%" hidden></button>
     <button class="tool" type="button" id="bookmark" aria-label="Bookmark this page" title="Bookmark this page (Ctrl+D)"><svg viewBox="0 0 17 17"><path d="M4.500 2.500h8v12l-4-3-4 3z"/></svg></button>
@@ -622,6 +627,16 @@ function tick() {
   $("clock").replaceChildren(time, el("small", {}, half));
 }
 (function wait() { setTimeout(() => { tick(); wait(); }, 60000 - (Date.now() % 60000) + 50); })();
+let noteTimer;
+// Says something about the page where it will be seen, over its address. Any click puts the address back.
+function flash(text) {
+  const note = $("note");
+  note.textContent = note.title = text;
+  note.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => (note.hidden = true), 9000);
+}
+$("note").onclick = () => { $("note").hidden = true; $("address").focus(); };
 let toastTimer;
 function notify(text) {
   $("toast").textContent = text;
@@ -943,6 +958,7 @@ function drawSettings() {
     newProfile(),
     el("h3", {}, "Privacy"),
     toggle("Block ads and trackers", "block_ads"),
+    toggle("Let sites that insist show their ads", "unblock_when_asked"),
     ...(state.private_window ? [] : [clearCard()]),
     el("small", { style: "padding: 0 8px" }, `Aleyo ${state.version}`),
     ...(state.update ? [el("div", { className: "btns" }, el("button", { className: "btn main", onclick: () => send("new_tab", { url: state.update[1] }) }, `Get version ${state.update[0]}`))] : []));

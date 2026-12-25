@@ -9,7 +9,8 @@
 
 ## What it does
 
-- **Blocks ads and trackers** from the start, and comes with Ghostery.
+- **Blocks ads and trackers** from the start, and comes with Ghostery. If a site
+  refuses to open while its ads are blocked, Aleyo stops blocking on that site.
 - **Downloads faster** where a site limits the speed of each connection, by using several at once. Paused downloads continue after a restart.
 - **Torrents**: magnet links and `.torrent` files, with a choice of files.
 - **Private window** that forgets its history, cookies and logins when closed.

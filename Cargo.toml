@@ -1,6 +1,6 @@
 [package]
 name = "aleyo"
-version = "0.13.1"
+version = "0.13.2"
 license = "GPL-3.0-or-later"
 edition = "2024"
 description = "Aleyo, a small web browser for Windows"

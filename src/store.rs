@@ -71,6 +71,8 @@ pub struct Settings {
     pub share_torrents: bool,
     /// A scene name from the interface, or "picture" for the user's own.
     pub background: String,
+    /// Stop blocking on a site whose page refuses to open with ads blocked.
+    pub unblock_when_asked: bool,
 }
 
 impl Default for Settings {
@@ -87,6 +89,7 @@ impl Default for Settings {
             connections: 8,
             share_torrents: false,
             background: "wander".into(),
+            unblock_when_asked: true,
         }
     }
 }

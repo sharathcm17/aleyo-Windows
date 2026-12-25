@@ -26,6 +26,7 @@ use wry::{
 const UI: &str = include_str!("../ui/index.html");
 const KEYS: &str = include_str!("../ui/keys.js");
 const FIND: &str = include_str!("../ui/find.js");
+const WATCH: &str = include_str!("../ui/watch.js");
 /// The address of the page's own icon, or an empty string.
 const ICON: &str = "(() => { const all = [...document.querySelectorAll('link[rel~=icon i]')]; \
     const l = all.find((l) => /32|48/.test(l.sizes)) || all[0]; return l ? l.href : ''; })()";
@@ -234,6 +235,8 @@ pub struct Browser {
     active: u64,
     next_id: u64,
     closed: Vec<Page>,
+    /// Sites let through since Aleyo started, because their pages refused ads blocked.
+    unblocked: HashSet<String>,
     groups: Vec<Group>,
     /// Two tabs shown side by side.
     split: Option<(u64, u64)>,
@@ -311,7 +314,7 @@ impl Browser {
         let fast = Rc::new(Cell::new(store.profile.settings.fast_downloads));
         let mut b = Self {
             tabs: vec![], popup: None, ui, context, window, proxy, store, shield,
-            active: 0, next_id: 1, closed: vec![], downloads: vec![], turbo, fast, torrents, asking: None,
+            active: 0, next_id: 1, closed: vec![], unblocked: HashSet::new(), downloads: vec![], turbo, fast, torrents, asking: None,
             insets: Insets::default(), pending: None, ready: false,
             groups, split: None, fullscreen: None, update: None, profile, private, data, lists, look_up,
         };
@@ -347,6 +350,7 @@ impl Browser {
                 Err(e) => eprintln!("bad command {body}: {e}"),
             },
             Event::Shortcut(id, name) if name == "pane" => self.focus_pane(id),
+            Event::Shortcut(id, name) if name.starts_with("watch:") => self.page_refuses(id, &name[6..]),
             Event::Shortcut(id, name) if id == self.active => self.shortcut(&name, true),
             Event::Shortcut(..) => {}
             Event::Title(id, title) => {
@@ -855,6 +859,40 @@ impl Browser {
 
     /// `from_page`: a web page could fake these, so it may only add a bookmark,
     /// never remove one. The rest is no more than a page can do with popups.
+    /// A page said it will not work with ads blocked. Its site is let through once,
+    /// and stays so until the user turns the shield back on there. The page itself
+    /// could send this, but all it gains is its own ads shown.
+    fn page_refuses(&mut self, id: u64, why: &str) {
+        let Some(i) = self.index(id) else { return };
+        let settings = &self.store.profile.settings;
+        let url = self.tabs[i].page.url.clone();
+        if !settings.unblock_when_asked || !settings.block_ads || !url.starts_with("http") {
+            return;
+        }
+        let site = shield::site(&url);
+        let shown = if why == "denied" { "This site refused to open" } else { "This site asks for its ads" };
+        if !self.unblocked.insert(site.clone()) || self.shield.paused.borrow().contains(&site) {
+            // Aleyo has already stopped; what still blocks is an extension.
+            let ghostery = self.store.profile.extensions.iter().any(|e| e.enabled && e.name.contains("Ghostery"));
+            if ghostery && i == self.active_index() {
+                self.call("flash", json!(format!("{shown}. Ghostery still blocks it: open Ghostery and pause it for this site.")));
+            }
+            return;
+        }
+        let mut paused = self.shield.paused.borrow_mut();
+        paused.insert(site.clone());
+        self.store.profile.shield_paused = paused.iter().cloned().collect();
+        drop(paused);
+        self.store.save_profile();
+        if let Some(v) = &self.tabs[i].view {
+            log(v.reload());
+        }
+        if i == self.active_index() {
+            self.call("flash", json!(format!("{shown}, so Aleyo stopped blocking on {site}. The shield turns it back on.")));
+        }
+        self.push();
+    }
+
     fn shortcut(&mut self, name: &str, from_page: bool) {
         match name {
             "new_tab" => self.open(blank(), false),
@@ -1615,6 +1653,7 @@ impl Browser {
             .with_devtools(true)
             .with_bounds(bounds)
             .with_initialization_script(KEYS)
+            .with_initialization_script(WATCH)
             .with_ipc_handler(move |m| drop(keys.send_event(Event::Shortcut(id, m.into_body()))))
             .with_document_title_changed_handler(move |t| drop(title.send_event(Event::Title(id, t))))
             .with_on_page_load_handler(move |e, url| {

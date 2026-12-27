@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   build:
+    # The same code is also in the Mac repository, which skips this.
+    if: ${{ !contains(github.repository, 'mac') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

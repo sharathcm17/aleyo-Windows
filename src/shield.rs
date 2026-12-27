@@ -204,10 +204,35 @@ pub fn build(dir: &Path, extras: Extras) -> Option<Engine> {
             any = true;
         }
     }
+    #[cfg(target_os = "macos")]
+    hook::export(dir.to_owned(), extras);
     any.then(|| Engine::new_with_filter_set(set))
 }
 
-pub use hook::watch;
+pub use hook::{follow, watch};
+
+/// Each list as Apple content-blocking rules, as JSON. A list that cannot be
+/// turned into rules is left out, so one bad list does not stop the others.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn apple_rules(dir: &Path, extras: Extras) -> Vec<(String, String)> {
+    // WebKit refuses a rule list longer than this.
+    const MOST: usize = 150_000;
+    let mut texts: Vec<(String, String)> = extras.lists().filter_map(|(name, _)| Some((name.into(), fs::read_to_string(dir.join(name)).ok()?))).collect();
+    if texts.is_empty() {
+        texts.push(("starter".into(), STARTER.into()));
+    }
+    let mut out = Vec::new();
+    for (name, text) in texts {
+        let mut set = FilterSet::new(true);
+        set.add_filter_list(text, ParseOptions::default());
+        let Ok((mut rules, _)) = set.into_content_blocking() else { continue };
+        rules.truncate(MOST);
+        if let Ok(json) = serde_json::to_string(&rules) {
+            out.push((name, json));
+        }
+    }
+    out
+}
 
 #[cfg(windows)]
 #[allow(unsafe_op_in_unsafe_fn)] // Almost every line is a call into the engine.
@@ -266,6 +291,8 @@ mod hook {
         core.add_FrameNavigationStarting(&on_frame, &mut token)
     }
 
+    pub fn follow(_: &WebView, _: &Shield, _: &str) {}
+
     unsafe fn source(core: &ICoreWebView2) -> Result<String> {
         let mut url = PWSTR::null();
         core.Source(&mut url)?;
@@ -290,6 +317,131 @@ mod hook {
     }
 }
 
+/// On the Mac, WebKit blocks with compiled rule lists and does not say what it
+/// stopped. Each tab gets the lists, or loses them on a site the user paused.
+#[cfg(target_os = "macos")]
+mod hook {
+    use super::{Extras, Shield};
+    use block2::RcBlock;
+    use objc2::{rc::Retained, rc::Weak, MainThreadMarker};
+    use objc2_foundation::{NSError, NSOperationQueue, NSString};
+    use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebView};
+    use std::{cell::RefCell, hash::{Hash, Hasher}, path::PathBuf, rc::Rc};
+    use wry::{WebView, WebViewExtMacOS};
+
+    struct Tab {
+        view: Weak<WKWebView>,
+        rules: Retained<WKUserContentController>,
+    }
+
+    thread_local! {
+        static LISTS: RefCell<Vec<Retained<WKContentRuleList>>> = RefCell::default();
+        static TABS: RefCell<Vec<Tab>> = RefCell::default();
+        static SHIELD: RefCell<Option<Rc<Shield>>> = RefCell::default();
+    }
+
+    pub fn watch(view: &WebView, shield: Rc<Shield>, _blocked: impl Fn() + 'static) {
+        let web: Retained<WKWebView> = Retained::into_super(view.webview());
+        let tab = Tab { view: Weak::from_retained(&web), rules: view.manager() };
+        SHIELD.with_borrow_mut(|s| *s = Some(shield));
+        TABS.with_borrow_mut(|t| {
+            t.retain(|t| t.view.load().is_some());
+            t.push(tab);
+        });
+        refresh();
+    }
+
+    /// Called when a tab starts loading `page`.
+    pub fn follow(view: &WebView, shield: &Shield, page: &str) {
+        set(&view.manager(), shield.active_on(page));
+    }
+
+    fn set(rules: &WKUserContentController, on: bool) {
+        LISTS.with_borrow(|lists| {
+            for list in lists {
+                unsafe {
+                    rules.removeContentRuleList(list);
+                    if on {
+                        rules.addContentRuleList(list);
+                    }
+                }
+            }
+        });
+    }
+
+    fn refresh() {
+        let Some(shield) = SHIELD.with_borrow(|s| s.clone()) else { return };
+        TABS.with_borrow(|tabs| {
+            for tab in tabs {
+                let Some(view) = tab.view.load() else { continue };
+                let page = unsafe { view.URL() }.and_then(|u| u.absoluteString()).map(|u| u.to_string()).unwrap_or_default();
+                set(&tab.rules, page.is_empty() || shield.active_on(&page));
+            }
+        });
+    }
+
+    /// Turns the saved lists into rules on its own thread, then has WebKit
+    /// compile them, or reuse what it compiled before from the same rules.
+    pub fn export(dir: PathBuf, extras: Extras) {
+        std::thread::spawn(move || {
+            let lists = super::apple_rules(&dir, extras);
+            let block = RcBlock::new(move || install(lists.clone()));
+            unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&block) };
+        });
+    }
+
+    fn install(lists: Vec<(String, String)>) {
+        let Some(main) = MainThreadMarker::new() else { return };
+        let Some(store) = (unsafe { WKContentRuleListStore::defaultStore(main) }) else { return };
+        let (count, got) = (lists.len(), Rc::new(RefCell::new(Vec::new())));
+        for (name, json) in lists {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            json.hash(&mut hasher);
+            let id = NSString::from_str(&format!("aleyo-{name}-{:x}", hasher.finish()));
+            let (got, again, store2, id2) = (got.clone(), RefCell::new(Some(json)), store.clone(), id.clone());
+            let keep = move |list: *mut WKContentRuleList, got: &Rc<RefCell<Vec<Retained<WKContentRuleList>>>>| {
+                let mut all = got.borrow_mut();
+                all.extend(unsafe { Retained::retain(list) });
+                all.len()
+            };
+            let looked = RcBlock::new(move |list: *mut WKContentRuleList, _: *mut NSError| {
+                if !list.is_null() {
+                    if keep(list, &got) == count {
+                        done(&got);
+                    }
+                    return;
+                }
+                let Some(json) = again.borrow_mut().take() else { return };
+                let got = got.clone();
+                let compiled = RcBlock::new(move |list: *mut WKContentRuleList, error: *mut NSError| {
+                    if let Some(error) = unsafe { error.as_ref() } {
+                        eprintln!("ad blocking rules: {}", error.localizedDescription());
+                    }
+                    // A failed list still counts, so the others are used.
+                    let mut all = got.borrow_mut();
+                    all.extend(unsafe { Retained::retain(list) });
+                    drop(all);
+                    done(&got);
+                });
+                unsafe { store2.compileContentRuleListForIdentifier_encodedContentRuleList_completionHandler(Some(&id2), Some(&NSString::from_str(&json)), Some(&compiled)) };
+            });
+            unsafe { store.lookUpContentRuleListForIdentifier_completionHandler(Some(&id), Some(&looked)) };
+        }
+    }
+
+    fn done(got: &Rc<RefCell<Vec<Retained<WKContentRuleList>>>>) {
+        let new = got.borrow().clone();
+        // Old lists come off every tab before the new ones go on.
+        TABS.with_borrow(|tabs| {
+            for tab in tabs {
+                unsafe { tab.rules.removeAllContentRuleLists() };
+            }
+        });
+        LISTS.with_borrow_mut(|lists| *lists = new);
+        refresh();
+    }
+}
+
 /// On Linux requests are only counted, not stopped, so the screens can be tested.
 #[cfg(target_os = "linux")]
 mod hook {
@@ -297,6 +449,8 @@ mod hook {
     use std::rc::Rc;
     use webkit2gtk::{URIRequestExt, WebViewExt};
     use wry::{WebView, WebViewExtUnix};
+
+    pub fn follow(_: &WebView, _: &Shield, _: &str) {}
 
     pub fn watch(view: &WebView, shield: Rc<Shield>, blocked: impl Fn() + 'static) {
         view.webview().connect_resource_load_started(move |view, _, request| {
@@ -324,6 +478,18 @@ mod tests {
         s.paused.borrow_mut().clear();
         s.on.set(false);
         assert!(!s.blocks(ad, "https://news.example/", "script"));
+    }
+
+    #[test]
+    fn lists_become_apple_rules() {
+        let dir = std::env::temp_dir().join(format!("aleyo-rules-{}", std::process::id()));
+        let rules = apple_rules(&dir, Extras::default());
+        assert_eq!(rules.len(), 1, "the starter rules are used before any list is saved");
+        let json: serde_json::Value = serde_json::from_str(&rules[0].1).unwrap();
+        let first = &json[0];
+        assert_eq!(first["action"]["type"], "block");
+        assert!(first["trigger"]["url-filter"].as_str().unwrap().contains("doubleclick"));
+        assert_eq!(first["trigger"]["load-type"][0], "third-party");
     }
 
     #[test]
@@ -367,5 +533,21 @@ mod tests {
             s.blocks(&format!("https://cdn{i}.example.com/a/{i}.js"), page, "script");
         }
         println!("{:?} per request", t.elapsed() / 10_000);
+    }
+}
+
+#[cfg(test)]
+mod real_lists {
+    /// Run with ALEYO_LISTS set to a folder holding easylist.txt and easyprivacy.txt.
+    #[test]
+    #[ignore]
+    fn full_lists_fit_webkit() {
+        let dir = std::path::PathBuf::from(std::env::var("ALEYO_LISTS").unwrap());
+        let start = std::time::Instant::now();
+        for (name, json) in super::apple_rules(&dir, super::Extras { cookie_notices: true, social: true }) {
+            let rules: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+            eprintln!("{name}: {} rules, {} KB", rules.len(), json.len() / 1024);
+        }
+        eprintln!("took {:?}", start.elapsed());
     }
 }

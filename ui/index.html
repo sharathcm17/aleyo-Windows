@@ -32,6 +32,10 @@ body { font: var(--text)/1.4 "Segoe UI Variable Text", "Segoe UI", "Noto Sans", 
   background: radial-gradient(90vw 70vh at 0 0, color-mix(in srgb, var(--accent) var(--glow), transparent), transparent 70%), var(--base);
   -webkit-user-select: none; user-select: none; cursor: default; display: grid;
   grid: "rail bar" auto "rail marks" auto "rail stage" 1fr / auto minmax(0, 1fr); padding: 0 var(--edge) var(--edge) 0; }
+/* On a Mac the window's own buttons sit at the top left. */
+body.mac .win, body.mac .edge, body.mac [data-panel="extensions"] { display: none !important; }
+body.mac:not(.top) #rail { padding-top: 30px; }
+body.mac.top #rail, body.mac.top #bar { padding-left: 74px; }
 body.top { grid: "bar" auto "rail" auto "marks" auto "stage" 1fr / minmax(0, 1fr); padding-left: var(--edge); }
 button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: none; border-radius: var(--r1); padding: 0; transition: background .12s; }
@@ -652,6 +656,7 @@ function layout() {
   const edge = state.maximized ? 0 : 6;
   document.documentElement.style.setProperty("--edge", edge + "px");
   for (const e of document.querySelectorAll(".edge")) e.hidden = state.maximized;
+  document.body.classList.toggle("mac", !!state.mac);
   const tabsOnTop = state.settings.tabs === "top";
   document.body.classList.toggle("top", tabsOnTop);
   document.body.classList.toggle("slim", !tabsOnTop && (state.settings.slim || innerWidth < 820));

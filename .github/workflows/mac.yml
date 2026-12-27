@@ -1,0 +1,57 @@
+# Builds the Mac app in the Mac repository, on every push to main. A new
+# version in Cargo.toml is also published under Releases.
+name: Mac
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # The same code is also in the Windows repository, which skips this.
+    if: contains(github.repository, 'mac')
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mac-rust-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+
+      - name: Get the tools
+        run: |
+          rustup show
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build the app
+        env:
+          ALEYO_REPO: ${{ github.repository }}
+        run: sh macos/bundle.sh
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aleyo-mac
+          path: dist/Aleyo-mac.dmg
+
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Version $version is already published."
+          else
+            gh release create "v$version" dist/Aleyo-mac.dmg --target "$GITHUB_SHA" --title "Aleyo $version for Mac" \
+              --notes "For macOS 12.3 or later, on Apple chips and Intel. Open Aleyo-mac.dmg and drag Aleyo to Applications. The first time, open it from System Settings > Privacy & Security > Open Anyway."
+          fi

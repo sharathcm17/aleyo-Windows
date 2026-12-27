@@ -70,15 +70,27 @@ fn main() -> wry::Result<()> {
             .with_undecorated_shadow(true)
             .with_window_icon(tao::window::Icon::from_resource(1, None).ok())
     };
+    // A Mac window keeps its own red, yellow and green buttons over the page.
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use tao::platform::macos::WindowBuilderExtMacOS;
+        builder.with_decorations(true).with_titlebar_transparent(true).with_fullsize_content_view(true).with_title_hidden(true)
+    };
     let window = builder.build(&events).expect("could not open a window");
+    #[cfg(target_os = "macos")]
+    std::mem::forget(mac_menu());
     let mut browser = match Browser::new(window, events.create_proxy(), data, profile, private, url) {
         Ok(browser) => browser,
         Err(e) => {
-            #[cfg(windows)]
+            #[cfg(not(target_os = "linux"))]
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
                 .set_title("Aleyo could not start")
-                .set_description(format!("Aleyo needs the Microsoft WebView2 Runtime. Install it from Microsoft, then open Aleyo again.\n\nDetails: {e}"))
+                .set_description(if cfg!(windows) {
+                    format!("Aleyo needs the Microsoft WebView2 Runtime. Install it from Microsoft, then open Aleyo again.\n\nDetails: {e}")
+                } else {
+                    format!("Aleyo needs macOS 12.3 or later.\n\nDetails: {e}")
+                })
                 .show();
             return Err(e);
         }
@@ -120,4 +132,22 @@ mod tests {
         assert_eq!(parse(&["--private"]), (String::new(), true, None));
         assert_eq!(parse(&["--open", "--profile", "x"]), (String::new(), false, Some("--profile".into())));
     }
+}
+
+/// Copy, paste and the other editing keys only work in pages on a Mac when
+/// the app has an Edit menu.
+#[cfg(target_os = "macos")]
+fn mac_menu() -> muda::Menu {
+    use muda::{Menu, PredefinedMenuItem as Item, Submenu};
+    let menu = Menu::new();
+    let app = Submenu::with_items("Aleyo", true, &[&Item::about(None, None), &Item::separator(), &Item::hide(None), &Item::hide_others(None), &Item::separator(), &Item::quit(None)]);
+    let edit = Submenu::with_items("Edit", true, &[&Item::undo(None), &Item::redo(None), &Item::separator(), &Item::cut(None), &Item::copy(None), &Item::paste(None), &Item::select_all(None)]);
+    let window = Submenu::with_items("Window", true, &[&Item::minimize(None), &Item::fullscreen(None)]);
+    for sub in [app, edit, window] {
+        if let Err(e) = sub.and_then(|sub| menu.append(&sub)) {
+            eprintln!("menu: {e}");
+        }
+    }
+    menu.init_for_nsapp();
+    menu
 }

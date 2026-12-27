@@ -27,6 +27,7 @@ const UI: &str = include_str!("../ui/index.html");
 const KEYS: &str = include_str!("../ui/keys.js");
 const FIND: &str = include_str!("../ui/find.js");
 const WATCH: &str = include_str!("../ui/watch.js");
+const FIT: &str = include_str!("../ui/fit.js");
 /// The address of the page's own icon, or an empty string.
 const ICON: &str = "(() => { const all = [...document.querySelectorAll('link[rel~=icon i]')]; \
     const l = all.find((l) => /32|48/.test(l.sizes)) || all[0]; return l ? l.href : ''; })()";
@@ -369,6 +370,9 @@ impl Browser {
                 let Some(i) = self.index(id) else { return };
                 let tab = &mut self.tabs[i];
                 tab.loading = started;
+                if let (true, Some(view)) = (started, &tab.view) {
+                    shield::follow(view, &self.shield, &url);
+                }
                 if started && tab.page.url != url {
                     tab.page.title.clear();
                 }
@@ -1151,6 +1155,24 @@ impl Browser {
                 }
                 self.show_downloads();
             }
+            #[cfg(target_os = "macos")]
+            Signal::Fetch(url) => {
+                let path = engine::download_path(&url);
+                let (download, private) = (engine::new_id(), self.index(id).is_some_and(|i| self.tabs[i].private));
+                let state = if self.turbo.is_some() { State::Active } else { State::Failed };
+                self.download(download, &path, private).update(path.clone(), 0, 0, state);
+                self.show_downloads();
+                let view = self.index(id).and_then(|i| self.tabs[i].view.as_ref());
+                if let (Some(view), true) = (view, self.turbo.is_some()) {
+                    let tx = self.proxy.clone();
+                    engine::cookies(view, &url.clone(), move |cookies| {
+                        let offer = Offer { id: download, url, path, size: 0, agent: engine::AGENT.into(), cookies };
+                        drop(tx.send_event(Event::Signal(id, Signal::Offer(offer))));
+                    });
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            Signal::Fetch(_) => {}
             Signal::Offer(Offer { id: download, url, path, size, agent, cookies }) => {
                 let tab = self.index(id).map(|i| &self.tabs[i]);
                 let private = tab.is_some_and(|t| t.private);
@@ -1446,6 +1468,11 @@ impl Browser {
             use tao::platform::windows::WindowExtWindows;
             menu.show_context_menu_for_hwnd(self.window.hwnd() as _, None);
         }
+        #[cfg(target_os = "macos")]
+        unsafe {
+            use tao::platform::macos::WindowExtMacOS;
+            menu.show_context_menu_for_nsview(self.window.ns_view() as _, None);
+        }
         #[cfg(target_os = "linux")]
         {
             use tao::platform::unix::WindowExtUnix;
@@ -1654,6 +1681,8 @@ impl Browser {
             .with_bounds(bounds)
             .with_initialization_script(KEYS)
             .with_initialization_script(WATCH)
+            // Embedded players go full screen inside their own frame.
+            .with_initialization_script_for_main_only(FIT, false)
             .with_ipc_handler(move |m| drop(keys.send_event(Event::Shortcut(id, m.into_body()))))
             .with_document_title_changed_handler(move |t| drop(title.send_event(Event::Title(id, t))))
             .with_on_page_load_handler(move |e, url| {
@@ -1675,6 +1704,19 @@ impl Browser {
                 }
                 !is_magnet
             });
+        // WebKit on the Mac reports no progress, so Aleyo's own engine fetches it.
+        #[cfg(target_os = "macos")]
+        let view = {
+            let fetch = tx();
+            view.with_download_started_handler(move |url, path| {
+                if url.starts_with("http") {
+                    drop(fetch.send_event(Event::Signal(id, Signal::Fetch(url))));
+                    return false;
+                }
+                *path = engine::download_path(&url);
+                true
+            })
+        };
         attach(view, &self.window)
     }
 
@@ -1860,7 +1902,7 @@ impl Browser {
             "downloads": self.downloads,
             "extensions": p.extensions, "pending": self.pending, "asking": self.asking,
             "paused": self.shield.paused.borrow().contains(&shield::site(&self.tabs[self.active_index()].page.url)),
-            "maximized": self.window.is_maximized(),
+            "maximized": self.window.is_maximized(), "mac": cfg!(target_os = "macos"),
         }));
     }
 
@@ -1949,7 +1991,8 @@ fn profiles(data: &std::path::Path) -> Vec<String> {
 
 /// The installer puts its uninstaller next to the app.
 fn installed() -> bool {
-    std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").exists())
+    // Inside Aleyo.app on a Mac.
+    std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").exists() || exe.to_string_lossy().contains(".app/Contents/MacOS/"))
 }
 
 fn extras(s: &Settings) -> Extras {

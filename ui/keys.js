@@ -17,7 +17,7 @@
     if (!e.isTrusted) return;
     const key = e.code === "Tab" ? "tab" : e.key.toLowerCase();
     let name;
-    if (e.ctrlKey && !e.altKey) name = (e.shiftKey ? ctrlShift : ctrl)[key];
+    if ((navigator.platform.startsWith("Mac") ? e.metaKey : e.ctrlKey) && !e.altKey) name = (e.shiftKey ? ctrlShift : ctrl)[key];
     else if (key === "f6" || (e.altKey && !e.ctrlKey && key === "d")) name = "address";
     if (e.key === "F11" && window.ALEYO_UI) name = "fullscreen";
     if (!name) return;

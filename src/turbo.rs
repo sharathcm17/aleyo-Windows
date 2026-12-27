@@ -21,6 +21,7 @@ use tokio::runtime::Runtime;
 use url::Url;
 
 /// Smaller files finish before extra connections can help.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub const WORTH_IT: i64 = 5 << 20;
 
 pub enum News {

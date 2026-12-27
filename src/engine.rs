@@ -15,6 +15,9 @@ pub enum Signal {
     Download(Progress),
     /// A download big enough to try with several connections.
     Offer(Offer),
+    /// A download the page started, for Aleyo's own engine to fetch. Mac only.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Fetch(String),
 }
 
 pub struct Offer {
@@ -40,6 +43,7 @@ pub fn new_id() -> u64 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 /// Where the browser's own copy goes while a fast download is tried beside it.
 fn own_copy(path: &std::path::Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -47,6 +51,7 @@ fn own_copy(path: &std::path::Path) -> PathBuf {
     name.into()
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 /// Gives a finished own copy its real name, and says what that is.
 fn settle(copy: &std::path::Path, path: &std::path::Path) -> PathBuf {
     let dir = path.parent().unwrap_or(std::path::Path::new(""));
@@ -655,6 +660,129 @@ mod platform {
     }
     pub fn choose_default_browser() -> std::io::Result<()> {
         Ok(())
+    }
+    pub fn allow_foreground() {}
+}
+
+/// The Mac version, on Apple's own web engine. Downloads are fetched by Aleyo's
+/// fast engine (see `Signal::Fetch`); full screen is WebKit's own.
+#[cfg(target_os = "macos")]
+mod platform {
+    use super::Clear;
+    use block2::RcBlock;
+    use objc2_foundation::{NSArray, NSDate, NSHTTPCookie, NSSet, NSString};
+    use objc2_web_kit::*;
+    use std::{
+        cell::{Cell, RefCell},
+        path::{Path, PathBuf},
+        ptr::NonNull,
+        rc::Rc,
+    };
+    use wry::{WebView, WebViewExtMacOS};
+
+    pub const AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+
+    pub fn watch(view: &WebView, _: Rc<Cell<bool>>, _: impl Fn(super::Signal) + 'static) {
+        // Lets players such as YouTube's fill the screen.
+        unsafe { view.webview().configuration().preferences().setElementFullscreenEnabled(true) };
+    }
+
+    /// Where a download from `url` goes: the Downloads folder, under the
+    /// address's last part.
+    pub fn download_path(url: &str) -> PathBuf {
+        let name = url.split(['?', '#']).next().and_then(|u| u.rsplit('/').next()).filter(|n| !n.is_empty()).unwrap_or("download");
+        let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+        crate::store::free_path(&dir, name, Path::exists)
+    }
+
+    fn host_of(url: &str) -> String {
+        url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_lowercase)).unwrap_or_default()
+    }
+
+    /// A cookie for `.example.com` or `example.com` belongs to `www.example.com`.
+    fn belongs(cookie: &NSHTTPCookie, host: &str) -> bool {
+        let domain = cookie.domain().to_string().to_lowercase();
+        let domain = domain.trim_start_matches('.');
+        !domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}")))
+    }
+
+    fn with_cookies(view: &WebView, url: &str, found: impl FnOnce(Vec<objc2::rc::Retained<NSHTTPCookie>>) + 'static) {
+        let host = host_of(url);
+        let found = RefCell::new(Some(found));
+        let block = RcBlock::new(move |all: NonNull<NSArray<NSHTTPCookie>>| {
+            let all = unsafe { all.as_ref() };
+            let mine = all.to_vec().into_iter().filter(|c| belongs(c, &host)).collect();
+            if let Some(found) = found.borrow_mut().take() {
+                found(mine);
+            }
+        });
+        unsafe { view.webview().configuration().websiteDataStore().httpCookieStore().getAllCookies(&block) };
+    }
+
+    pub fn cookies(view: &WebView, url: &str, found: impl FnOnce(String) + 'static) {
+        with_cookies(view, url, move |all| {
+            let pairs: Vec<_> = all.iter().map(|c| format!("{}={}", c.name(), c.value())).collect();
+            found(pairs.join("; "));
+        });
+    }
+
+    pub fn forget_cookies(view: &WebView, url: &str, done: impl FnOnce() + 'static) {
+        let store = unsafe { view.webview().configuration().websiteDataStore().httpCookieStore() };
+        with_cookies(view, url, move |all| {
+            for cookie in &all {
+                unsafe { store.deleteCookie_completionHandler(cookie, None) };
+            }
+            done();
+        });
+    }
+
+    pub fn clear(view: &WebView, what: Clear, done: impl FnOnce(bool) + std::marker::Send + 'static) {
+        let mut kinds: Vec<&NSString> = Vec::new();
+        unsafe {
+            if what.cookies {
+                kinds.extend([WKWebsiteDataTypeCookies, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeIndexedDBDatabases]);
+            }
+            if what.cache {
+                kinds.extend([WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeFetchCache]);
+            }
+        }
+        let since = if what.since == 0 { NSDate::distantPast() } else { NSDate::dateWithTimeIntervalSince1970(what.since as f64) };
+        let done = RefCell::new(Some(done));
+        let block = RcBlock::new(move || {
+            if let Some(done) = done.borrow_mut().take() {
+                done(true);
+            }
+        });
+        let kinds = NSSet::from_slice(&kinds);
+        unsafe { view.webview().configuration().websiteDataStore().removeDataOfTypes_modifiedSince_completionHandler(&kinds, &since, &block) };
+    }
+
+    /// Aleyo's own engine does every download here; WebKit's are never kept.
+    pub fn control_download(_: u64, _: &str) {}
+    pub fn sleep(_: &WebView) -> bool {
+        true
+    }
+    pub fn save_memory(_: &WebView, _: bool) {}
+    /// WebKit has no switch for this on the Mac, so the page's players are muted.
+    pub fn set_muted(view: &WebView, muted: bool) {
+        let script = format!("document.querySelectorAll('video,audio').forEach(m => m.muted = {muted})");
+        if let Err(e) = view.evaluate_script(&script) {
+            eprintln!("mute: {e}");
+        }
+    }
+    pub fn pick(title: &str, kind: Option<(&str, &[&str])>) -> Option<PathBuf> {
+        let dialog = rfd::FileDialog::new().set_title(title);
+        match kind {
+            Some((name, extensions)) => dialog.add_filter(name, extensions).pick_file(),
+            None => dialog.pick_folder(),
+        }
+    }
+    pub fn reveal(path: &Path) -> std::io::Result<()> {
+        std::process::Command::new("open").arg("-R").arg(path).spawn().map(drop)
+    }
+    /// macOS asks the user itself; this opens the setting.
+    pub fn choose_default_browser() -> std::io::Result<()> {
+        std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.Desktop-Settings.extension").spawn().map(drop)
     }
     pub fn allow_foreground() {}
 }

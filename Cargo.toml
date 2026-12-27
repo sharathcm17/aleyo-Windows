@@ -1,6 +1,6 @@
 [package]
 name = "aleyo"
-version = "0.13.2"
+version = "0.13.3"
 license = "GPL-3.0-or-later"
 edition = "2024"
 description = "Aleyo, a small web browser for Windows"
@@ -12,7 +12,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 http = "1"
 # Torrents. TCP peers only; no web interface.
 librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
-adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+adblock = { version = "0.13", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "content-blocking"] }
 arboard = { version = "3.7.0", default-features = false }
 base64 = "0.23.1"
 dirs = "7.0.0"
@@ -39,6 +39,13 @@ strip = true
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 webkit2gtk = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rfd = "0.18.0"
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSDate", "NSHTTPCookie", "NSOperation", "NSSet", "NSString", "NSURL", "NSError", "block2"] }
+objc2-web-kit = { version = "0.3", features = ["WKContentRuleList", "WKContentRuleListStore", "WKHTTPCookieStore", "WKPreferences", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataRecord", "WKWebsiteDataStore", "block2", "objc2-app-kit"] }
 
 [target."cfg(windows)".dependencies]
 rfd = "0.18.0"

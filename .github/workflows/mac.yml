@@ -14,7 +14,7 @@ jobs:
   build:
     # The same code is also in the Windows repository, which skips this.
     if: contains(github.repository, 'mac')
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
